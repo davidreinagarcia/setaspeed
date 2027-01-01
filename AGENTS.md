@@ -1,4 +1,4 @@
-# Reino 10K
+# Setaspeed
 
 App de entreno con coach de IA: mapa de niveles 16-bit (PWA), plan en SQLite, Garmin Connect dentro y fuera.
 

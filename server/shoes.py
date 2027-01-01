@@ -47,7 +47,7 @@ def garmin_create(name, first_use, default):
     brand, _, model = name.partition(" ")
     r = g.client().client.post("connectapi", f"{API}/v2", api=True, json={
         "uuid": None, "gearType": "SHOES", "brand": brand, "model": model or name, "name": name, "firstUseDate": first_use, "maxUsageDate": None,
-        "maxUsageDistanceMeters": 0, "maxUsageDurationSeconds": 0, "usageType": "DISTANCE", "notes": "Creada desde Reino 10K", "associatedActivityTypes": [{"activityTypeKey": "running", "defaultGear": True, "preferredGear": False}] if default else []})
+        "maxUsageDistanceMeters": 0, "maxUsageDurationSeconds": 0, "usageType": "DISTANCE", "notes": "Creada desde Setaspeed", "associatedActivityTypes": [{"activityTypeKey": "running", "defaultGear": True, "preferredGear": False}] if default else []})
     return r["uuid"].replace("-", "")
 
 

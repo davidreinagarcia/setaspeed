@@ -107,7 +107,7 @@ def noche():
         i = fit(pose_file(n), 165, 150); a = i.split()[3]; Image.merge('RGBA', [c.point(lambda v: int(v * .42)) for c in i.split()[:3]] + [a]).save(o / f'img/n_{n}.png', optimize=True)
     shutil.copy(D / 'launcher.png', o / 'img')
     for f in ('hueca', 'mini'): [shutil.copy(OUT / f'fonts/{f}.{e}', o / 'fonts') for e in ('fnt', 'png')]
-    (o / 'drawables.xml').write_text('<resources>\n  <drawables>\n    <bitmap id="LauncherIcon" filename="img/launcher.png"/>\n' + ''.join(f'    <bitmap id="n_{n}" filename="img/n_{n}.png" packingFormat="png" dithering="none"/>\n' for n in NOCHE) + '  </drawables>\n  <fonts>\n' + ''.join(f'    <font id="{n}" filename="fonts/{n}.fnt" antialias="false"/>\n' for n in ('hueca', 'mini')) + '  </fonts>\n  <strings>\n    <string id="AppName">Reino 10K Noche</string>\n  </strings>\n</resources>\n')
+    (o / 'drawables.xml').write_text('<resources>\n  <drawables>\n    <bitmap id="LauncherIcon" filename="img/launcher.png"/>\n' + ''.join(f'    <bitmap id="n_{n}" filename="img/n_{n}.png" packingFormat="png" dithering="none"/>\n' for n in NOCHE) + '  </drawables>\n  <fonts>\n' + ''.join(f'    <font id="{n}" filename="fonts/{n}.fnt" antialias="false"/>\n' for n in ('hueca', 'mini')) + '  </fonts>\n  <strings>\n    <string id="AppName">Setaspeed Noche</string>\n  </strings>\n</resources>\n')
 
 def main():
     shutil.rmtree(OUT, ignore_errors=True); D.mkdir(parents=True); px = {}
@@ -123,7 +123,7 @@ def main():
     save('medal', fit(I / 'star.webp', 40, 42)); Image.open(I / 'icon-192.png').convert('RGB').resize((65, 65), Image.LANCZOS).save(D / 'launcher.png')
     t = TTFont(R / 'app/fonts/jersey-10-400.woff2'); t.flavor = None; ttf = OUT / 'j.ttf'; t.save(ttf)
     font('hora', ttf, 150, '0123456789:'); font('hora_b', ttf, 150, '0123456789:', 5); font('hueca', ttf, 150, '0123456789:', 2, True); [font(n, ttf, 36, 'ABDEGIJLMNORSUVÁÉ0123456789-° ', k) for n, k in (('mini', 0), ('mini_b', 3))]; ttf.unlink()
-    (OUT / 'drawables.xml').write_text('<resources>\n  <drawables>\n    <bitmap id="LauncherIcon" filename="img/launcher.png"/>\n' + ''.join(f'    <bitmap id="{n}" filename="img/{n}.png" packingFormat="png" dithering="none"/>\n' for n in px) + '  </drawables>\n  <fonts>\n' + ''.join(f'    <font id="{n}" filename="fonts/{n}.fnt" antialias="false"/>\n' for n in ('hora', 'hora_b', 'hueca', 'mini', 'mini_b')) + '  </fonts>\n  <strings>\n    <string id="AppName">Reino 10K</string>\n  </strings>\n</resources>\n')
+    (OUT / 'drawables.xml').write_text('<resources>\n  <drawables>\n    <bitmap id="LauncherIcon" filename="img/launcher.png"/>\n' + ''.join(f'    <bitmap id="{n}" filename="img/{n}.png" packingFormat="png" dithering="none"/>\n' for n in px) + '  </drawables>\n  <fonts>\n' + ''.join(f'    <font id="{n}" filename="fonts/{n}.fnt" antialias="false"/>\n' for n in ('hora', 'hora_b', 'hueca', 'mini', 'mini_b')) + '  </fonts>\n  <strings>\n    <string id="AppName">Setaspeed</string>\n  </strings>\n</resources>\n')
     mates = [n for n in names if n[:4] not in ('boss', 'cast')]; bosses = [n for n in names if n.startswith('boss') and not n.endswith('_ko')]
     q = lambda l: '[' + ', '.join(f'"{x}"' for x in l) + ']'
     rows = lambda l, p: ',\n'.join(f'            "{n}" => Rez.Drawables.{p}{n}' for n in l)

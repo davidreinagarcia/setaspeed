@@ -28,14 +28,14 @@ command = []                        # solo con preset="custom": recibe las instr
 host = "127.0.0.1"                  # 0.0.0.0 para entrar desde el movil (pon password)
 port = 5010
 password = ""                       # usuario: cualquiera. Obligatoria si host no es local
-public_url = ""                     # la URL con la que entras, p. ej. https://reino.midominio.com
+public_url = ""                     # la URL con la que entras, p. ej. https://setaspeed.midominio.com
 
 [schedule]
 morning_hour = 8                    # a partir de esta hora, revision de la mañana
 check_every_min = 5                 # cada cuanto se mira si el reloj ha subido algo
 
 [garmin]
-tokens = "~/.config/reino10k/garmin"
+tokens = "~/.config/setaspeed/garmin"
 
 [paths]
 data = "data"

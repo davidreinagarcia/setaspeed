@@ -185,6 +185,6 @@
     <font id="mini_b" filename="fonts/mini_b.fnt" antialias="false"/>
   </fonts>
   <strings>
-    <string id="AppName">Reino 10K</string>
+    <string id="AppName">Setaspeed</string>
   </strings>
 </resources>

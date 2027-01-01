@@ -51,7 +51,7 @@ def guard():
     if config.PASSWORD:
         a = request.authorization
         if not a or not hmac.compare_digest((a.password or "").encode(), config.PASSWORD.encode()):
-            return "Necesita clave", 401, {"WWW-Authenticate": 'Basic realm="Reino 10K"'}
+            return "Necesita clave", 401, {"WWW-Authenticate": 'Basic realm="Setaspeed"'}
     elif request.host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost", config.PUBLIC_URL.split("//")[-1].rsplit(":", 1)[0]):
         return "Sin clave solo se entra por localhost o server.public_url", 403  # corta el DNS rebinding
     origin = request.headers.get("Origin")  # una web ajena no puede escribir con la sesion del navegador
@@ -361,5 +361,5 @@ if __name__ == "__main__":
         raise SystemExit("Pon server.password en athlete.toml antes de abrir la app a la red.")
     coach.recover()
     scheduler.start()
-    print(f"Reino 10K en http://{config.HOST}:{config.PORT}", flush=True)
+    print(f"Setaspeed en http://{config.HOST}:{config.PORT}", flush=True)
     app.run(host=config.HOST, port=config.PORT, threaded=True)

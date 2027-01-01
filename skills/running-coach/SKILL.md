@@ -1,6 +1,6 @@
 ---
 name: running-coach
-description: Coach de running completo. Diseña, ajusta o revisa planes (bloques, semanas sueltas, vuelta tras parón, viajes, fiestas, taper), analiza entrenos hechos, decide qué hacer hoy con dolor, enfermedad o fatiga, y explica cómo se comporta el coach de la app Reino 10K. Úsala cuando pidan un plan, "qué hago hoy", "retomar", "móntame entrenos", feedback de una carrera o cambiar el plan.
+description: Coach de running completo. Diseña, ajusta o revisa planes (bloques, semanas sueltas, vuelta tras parón, viajes, fiestas, taper), analiza entrenos hechos, decide qué hacer hoy con dolor, enfermedad o fatiga, y explica cómo se comporta el coach de la app Setaspeed. Úsala cuando pidan un plan, "qué hago hoy", "retomar", "móntame entrenos", feedback de una carrera o cambiar el plan.
 ---
 
 # Running coach

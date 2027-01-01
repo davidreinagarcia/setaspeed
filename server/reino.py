@@ -1,4 +1,4 @@
-"""API de Reino 10K (app movil): dificultad, estrellas, viaje, estadisticas y curvas. Solo lectura sobre training.db.
+"""API de la app: dificultad, estrellas, viaje, estadisticas y curvas. Solo lectura sobre training.db.
 
 Los umbrales de pulso son los del coach (athlete.toml), no los del reloj.
 """

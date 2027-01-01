@@ -1,19 +1,19 @@
 # Dejarlo siempre encendido
 
 ## Linux (systemd de usuario)
-`~/.config/systemd/user/reino10k.service`:
+`~/.config/systemd/user/setaspeed.service`:
 ```
 [Unit]
-Description=Reino 10K
+Description=Setaspeed
 [Service]
-WorkingDirectory=%h/reino-10k
-ExecStart=%h/reino-10k/.venv/bin/python server/server.py
+WorkingDirectory=%h/setaspeed
+ExecStart=%h/setaspeed/.venv/bin/python server/server.py
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Restart=on-failure
 [Install]
 WantedBy=default.target
 ```
-`systemctl --user enable --now reino10k && loginctl enable-linger $USER`. El `PATH` tiene que incluir el CLI del agente.
+`systemctl --user enable --now setaspeed && loginctl enable-linger $USER`. El `PATH` tiene que incluir el CLI del agente.
 
 En macOS, un `launchd` equivalente; en cualquier caso el ordenador tiene que estar encendido.
 

@@ -1,6 +1,6 @@
-<h1 align="center">Reino 10K</h1>
+<h1 align="center">Setaspeed</h1>
 <p align="center"><b>Tu plan para el 10K convertido en un juego de 16 bits, con un búho entrenador de IA que lo adapta a tu vida.</b></p>
-<p align="center"><a href="https://davidreinagarcia.github.io/reino-10k/">Web</a> · <a href="#instalación">Instalación</a> · <a href="AGENTS.md">Guía para tu agente</a></p>
+<p align="center"><a href="https://davidreinagarcia.github.io/setaspeed/">Web</a> · <a href="#instalación">Instalación</a> · <a href="AGENTS.md">Guía para tu agente</a></p>
 
 <p align="center">
 <img src="docs/img/mapa.jpg" width="24%" alt="Mapa: cada semana es un mundo y cada día un nivel">
