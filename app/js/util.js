@@ -1,0 +1,20 @@
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const num = (x, d = 0) => Number(x || 0).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
+export const mmss = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+export const DOW = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'], DOWL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+export const MON = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const D = s => new Date(s + 'T12:00');
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const add = (s, n) => { const d = D(s); d.setDate(d.getDate() + n); return iso(d); };
+export const dow = s => (D(s).getDay() + 6) % 7;
+export const monday = s => add(s, -dow(s));
+export const short = s => `${D(s).getDate()}/${D(s).getMonth() + 1}`;
+export const long = s => `${DOWL[dow(s)]} ${D(s).getDate()} de ${MON[D(s).getMonth()]}`;
+export const img = n => `img/${n}.webp`;
+// El plan se escribio sin tildes; se corrigen al mostrar para no tocar lo que ya esta en el Garmin.
+const FIX = { Aerobico: 'Aeróbico', aerobico: 'aeróbico', ultimos: 'últimos', ultima: 'última', ultimo: 'último', manana: 'mañana', Ano: 'Año', Activacion: 'Activación', Sensacion: 'Sensación', nordicos: 'nórdicos', nordico: 'nórdico', comodo: 'cómodo', bulgara: 'búlgara', bulgaro: 'búlgaro', abduccion: 'abducción', maquina: 'máquina', biceps: 'bíceps', triceps: 'tríceps', rapido: 'rápido', hidratate: 'hidrátate', sofa: 'sofá' };
+export const fix = s => String(s ?? '').replace(/\s@\s/g, ' a ').replace(/(\d) (m|km|min)\b/g, '$1\u00a0$2').replace(/ a (?=\d:)/g, ' a\u00a0').replace(/[A-Za-zñáéíóú]+/g, w => FIX[w] || w);
+export const isGym = k => k?.startsWith('gym'), isRun = k => k && !isGym(k) && k !== 'rest';
+export const gearOf = s => !s ? 'chest' : s.retired_at ? 'shoe_retired' : s.role === 'easy' ? 'shoe_easy' : s.role === 'hard' ? 'shoe_hard' : 'shoe_plain';
+export const slot = n => `<i class="slot ${n}"><img src="${img(n)}" alt=""></i>`;

@@ -1,0 +1,18 @@
+<resources>
+  <drawables>
+    <bitmap id="LauncherIcon" filename="img/launcher.png"/>
+    <bitmap id="n_sleep" filename="img/n_sleep.png" packingFormat="png" dithering="none"/>
+    <bitmap id="n_manta" filename="img/n_manta.png" packingFormat="png" dithering="none"/>
+    <bitmap id="n_f_farola" filename="img/n_f_farola.png" packingFormat="png" dithering="none"/>
+    <bitmap id="n_f_mesa" filename="img/n_f_mesa.png" packingFormat="png" dithering="none"/>
+    <bitmap id="n_f_flotador" filename="img/n_f_flotador.png" packingFormat="png" dithering="none"/>
+    <bitmap id="n_f_conga" filename="img/n_f_conga.png" packingFormat="png" dithering="none"/>
+  </drawables>
+  <fonts>
+    <font id="hueca" filename="fonts/hueca.fnt" antialias="false"/>
+    <font id="mini" filename="fonts/mini.fnt" antialias="false"/>
+  </fonts>
+  <strings>
+    <string id="AppName">Reino 10K Noche</string>
+  </strings>
+</resources>

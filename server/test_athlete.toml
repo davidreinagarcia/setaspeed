@@ -1,0 +1,42 @@
+# Atleta ficticio de las pruebas.
+
+[athlete]
+name = "Corredor de prueba"
+about = "corredor popular"          # una frase: a que se dedica, contexto que explique sus semanas
+
+[goal]
+current_10k = "39:22"               # lo que correria HOY un 10K (prediccion de Garmin vale)
+target_10k = "37:59"
+reference_date = "2027-04-01"       # fecha objetivo, aunque sea orientativa
+test_date = "2027-02-15"            # test de 5K para revisar el objetivo
+
+[heart]                             # ppm
+max = 196
+threshold = 184
+easy_low = 140                      # banda de rodaje suave (Z2)
+easy_high = 155
+
+[load]
+second_quality_km = 35              # km/semana, cuatro seguidas, para permitir dos calidades
+
+[agent]
+preset = "claude"                   # "claude", "codex" o "custom"
+model = ""                          # vacio = el que tenga tu CLI por defecto
+command = []                        # solo con preset="custom": recibe las instrucciones por stdin y escribe la respuesta
+
+[server]
+host = "127.0.0.1"                  # 0.0.0.0 para entrar desde el movil (pon password)
+port = 5010
+password = ""                       # usuario: cualquiera. Obligatoria si host no es local
+public_url = ""                     # la URL con la que entras, p. ej. https://reino.midominio.com
+
+[schedule]
+morning_hour = 8                    # a partir de esta hora, revision de la mañana
+check_every_min = 5                 # cada cuanto se mira si el reloj ha subido algo
+
+[garmin]
+tokens = "~/.config/reino10k/garmin"
+
+[paths]
+data = "data"
+skill = "skills/running-coach"

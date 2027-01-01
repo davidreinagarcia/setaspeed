@@ -1,0 +1,10 @@
+athlete.toml
+data/
+.venv/
+__pycache__/
+*.pyc
+*.der
+*.prg
+.env
+skills/running-coach/references/local.md
+extras/watch/build/

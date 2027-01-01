@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reino 10K: tu plan de running como un juego de 16 bits</title>
+<meta name="description" content="Plan para el 10K en forma de juego, con un coach de IA que lo adapta a tu vida y habla con tu reloj Garmin. Gratis, código abierto, corre en tu ordenador.">
+<meta property="og:title" content="Reino 10K">
+<meta property="og:description" content="Tu plan de running como un juego de 16 bits, con un búho entrenador de IA.">
+<meta property="og:image" content="https://davidreinagarcia.github.io/reino-10k/img/mapa.jpg">
+<style>
+@font-face{font-family:Jersey;src:url(fonts/jersey-10-400.woff2) format("woff2")}
+@font-face{font-family:Atk;src:url(fonts/atkinson-hyperlegible-400.woff2) format("woff2")}
+@font-face{font-family:Atk;font-weight:700;src:url(fonts/atkinson-hyperlegible-700.woff2) format("woff2")}
+:root{--ink:#1d1637;--paper:#fffaea;--violet:#4a2a85;--sun:#ffd84a;--ember:#d9480f}
+*{box-sizing:border-box;margin:0}
+body{font:18px/1.55 Atk,system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+h1,h2{font-family:Jersey,monospace;font-weight:400;line-height:1}
+header{background:var(--violet);color:#fff;padding:56px 0}
+.hero{display:grid;grid-template-columns:1.2fr .8fr;gap:48px;align-items:center}
+h1{font-size:clamp(56px,9vw,104px);color:var(--sun);margin-bottom:16px}
+header p{font-size:21px;max-width:32ch}
+.btn{display:inline-block;margin:28px 12px 0 0;padding:14px 22px;border:3px solid var(--ink);background:var(--sun);color:var(--ink);font-weight:700;text-decoration:none;box-shadow:0 5px 0 var(--ink)}
+.btn.alt{background:var(--paper)}
+img{display:block;width:100%;border:3px solid var(--ink)}
+.hero img{max-width:320px;justify-self:center}
+section{padding:56px 0}
+h2{font-size:48px;margin-bottom:24px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+figcaption{margin-top:14px}
+figcaption b{display:block}
+code{display:block;background:var(--ink);color:var(--paper);padding:18px 20px;margin:12px 0;overflow-x:auto;font-size:16px;white-space:pre}
+footer{border-top:3px solid var(--ink);padding:32px 0;font-size:15px}
+a{color:var(--ember)}
+@media(max-width:760px){.hero,.row{grid-template-columns:1fr}.row figure{max-width:340px;justify-self:center}}
+</style>
+</head>
+<body>
+<header><div class="wrap hero">
+  <div>
+    <h1>Reino 10K</h1>
+    <p>Tu plan para el 10K convertido en un juego de 16 bits, con un búho entrenador de IA que lo adapta a tu vida.</p>
+    <a class="btn" href="#instalar">Instalarlo</a>
+    <a class="btn alt" href="https://github.com/davidreinagarcia/reino-10k">Ver el código</a>
+  </div>
+  <img src="img/mapa.jpg" alt="Mapa nevado de 16 bits con los días de la semana como niveles">
+</div></header>
+<main>
+<section><div class="wrap">
+  <h2>Así se juega</h2>
+  <div class="row">
+    <figure><img src="img/nivel.jpg" alt="Detalle de un rodaje suave de 5 km"><figcaption><b>Cada día es un nivel</b>Qué toca, para qué sirve y quién te acompaña. Las medallas premian clavar el objetivo, no correr de más.</figcaption></figure>
+    <figure><img src="img/coach.jpg" alt="El búho explica cómo ha reordenado el plan"><figcaption><b>El coach conversa</b>Le cuentas tu semana y reordena el plan. Protesta un poco, pero manda quien corre.</figcaption></figure>
+    <figure><img src="img/datos.jpg" alt="Gráficas de predicción y kilómetros por semana"><figcaption><b>Habla con tu Garmin</b>Lee sueño, HRV y entrenos, manda las sesiones al reloj y reajusta si te pasas.</figcaption></figure>
+  </div>
+</div></section>
+<section id="instalar"><div class="wrap">
+  <h2>Instalarlo</h2>
+  <p>Gratis y de código abierto. Corre en tu ordenador y los datos se quedan en él; al modelo solo viaja el texto que el coach necesita para contestar.</p>
+  <code>git clone https://github.com/davidreinagarcia/reino-10k
+cd reino-10k</code>
+  <p>Ábrelo con Claude Code o Codex y dile:</p>
+  <code>Instala esto siguiendo AGENTS.md</code>
+  <p>Necesitas Python 3.11 o más, el agente con sesión iniciada y una cuenta de Garmin Connect. Probado con Claude Code; el modo Codex todavía no.</p>
+</div></section>
+</main>
+<footer><div class="wrap">
+  Un corredor por instalación, pensado para un 10K. No es consejo médico. Usa una librería no oficial de Garmin y no tiene relación con Garmin.
+  <a href="https://github.com/davidreinagarcia/reino-10k/blob/main/LICENSE">Licencia MIT</a>.
+</div></footer>
+</body>
+</html>
