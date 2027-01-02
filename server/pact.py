@@ -5,6 +5,7 @@ from datetime import date
 
 from flask import jsonify, request
 
+import hills
 import reino
 import store
 import workout
@@ -54,10 +55,10 @@ def judge(vow, kind, description, km_target, steps, act, laps):
     reps = [x for x in laps if x.get("intensityType") in ("ACTIVE", "INTERVAL") and (x.get("averageSpeed") or 0) > 0 and (x.get("duration") or 0) >= 60]
     if not goals or len(reps) != len(goals):
         return None, "El reloj no marcó las series, así que no hay veredicto"
-    pace = [1000 / x["averageSpeed"] for x in reps]
+    pace = [hills.lap_pace(x) for x in reps]  # en cuesta, su equivalente en llano
     if vow == "techo":
-        bad = [i for i, (g, p) in enumerate(zip(goals, pace), 1) if p < min(x["pace"][0] for x in goals) - MARGIN]
-        return not bad, "Ninguna se te fue" if not bad else f"{len(bad)} de {len(reps)} se te fueron. La más rápida, a {mmss(min(pace))}"
+        bad = [i for i, x in enumerate(reps, 1) if hills.near(x, min(y["pace"][0] for y in goals), 9999) < min(y["pace"][0] for y in goals) - MARGIN]
+        return not bad, "Ninguna se te fue" if not bad else f"{len(bad)} de {len(reps)} se te fueron. La más rápida, a {mmss(min(1000 / reps[i - 1]["averageSpeed"] for i in bad))}"
     if vow == "iguales":
         d = round(max(pace) - min(pace))
         return d <= SPREAD, f"{d} s entre la más rápida y la más lenta"

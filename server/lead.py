@@ -1,15 +1,15 @@
 """El coach lleva el timon: el codigo ve si hay algo raro en el plan (sin tokens) y solo entonces le despierta para que lo arregle sin preguntar.
 
 Una vez al dia, tras la revision de la mañana. Cada cosa rara se le enseña una vez (tabla leads); los lunes repasa siempre el plan entero.
-Los limites son dos y los puso ATLETA: tests y carreras solo se mueven con su permiso, y lo que el haya pedido de forma concreta se respeta.
+Los limites los puso ATLETA: lo marcado FECHA FIJA en la libreta, los vuelos y lo que el haya pedido de forma concreta. Tests y carreras sin fecha fija los mueve el coach.
 """
 import re
-import statistics as st
 import threading
 from datetime import date, timedelta
 
 import athlete
 import coach
+import estado
 import planner
 import store
 import workout
@@ -23,48 +23,34 @@ def init():
         c.execute("CREATE TABLE IF NOT EXISTS leads(key TEXT PRIMARY KEY, what TEXT, status TEXT, at TEXT)")
 
 
-def jumps(c):
-    """[(lunes, km, base)] de semanas del plan muy por encima de lo que de verdad viene encadenando."""
-    t = date.today()
-    m0 = t - timedelta(days=t.weekday())
-    full = [w[1] for w in athlete.weeks(c, 5)[:-1]]
-    base, out = max(st.mean(full), full[-1]), []
-    for i in range(1, 11):
-        k = m0 + timedelta(days=7 * i)
-        km = c.execute("SELECT COALESCE(SUM(km_target),0) FROM plan_sessions WHERE date BETWEEN ? AND ? AND status!='skipped'",
-                       (k.isoformat(), (k + timedelta(days=6)).isoformat())).fetchone()[0]
-        if km > 1.35 * base and km > 30:
-            out.append((k, km, base))
-        base = max(base, (base + km) / 2)
-    return out
-
-
-def timeline(c):
+def timeline(c, past=False):
     """Lo que ha pasado en su vida y en el plan, y lo que viene, en orden. Es lo que un entrenador tendria en la cabeza."""
     import party
     t = date.today()
     a, b = (t - timedelta(days=BACK)).isoformat(), (t + timedelta(days=AHEAD)).isoformat()
+    titles = set()  # vuelos, tests y carreras: la ficha ya los lleva en HITOS
     ev = [(d, f"fiesta ({v})") for d, v in party.nights(c, a).items() if d <= b]
     ev += [(r[0], f"no pudo entrenar hasta el {r[1]}: {r[2]}") for r in c.execute("SELECT start_date,end_date,reason FROM blocked_days WHERE end_date>=? AND start_date<=? AND status!='removed'", (a, b))]
     for r in c.execute("SELECT date,kind,title,status FROM plan_sessions WHERE date BETWEEN ? AND ? AND (status!='skipped' OR kind NOT IN ('rest')) ORDER BY date", (a, b)):
         if r["title"].startswith("Vuelo") or r["kind"] in ("test", "race"):
             if r["status"] != "skipped":
                 ev.append((r["date"], r["title"]))
-        elif r["date"] < t.isoformat() and r["kind"] in workout.QUALITY | {"long"} and r["status"] not in ("done", "skipped") \
-                and not c.execute("SELECT 1 FROM activities WHERE date=? AND activity_type LIKE '%running%'", (r["date"],)).fetchone():
-            ev.append((r["date"], f"no hizo: {r['title']}"))
+                titles.add(r["title"])
     if c.execute("SELECT 1 FROM sqlite_master WHERE name='overloads'").fetchone():
         ev += [(r[0], f"se paso: {r[1]}") for r in c.execute("SELECT date,reasons FROM overloads WHERE date>=? AND score>=3 AND stage='entreno' AND reasons NOT LIKE 'anterior%'", (a,))]
     ev += [(r[0][:10], "nota del plan: " + r[1][:170]) for r in c.execute("SELECT at,summary FROM plan_changelog WHERE at>=? AND source='coach'", (a,))]
-    ev += [(r[0][:10], "ATLETA dijo: " + " ".join(r[1].split())[:180]) for r in c.execute("SELECT at,text FROM chat_messages WHERE role='user' AND at>=?", ((t - timedelta(days=21)).isoformat(),))]
+    ev += [(r[0][:10], "ATLETA dijo: " + " ".join(r[1].split())[:120]) for r in c.execute("SELECT at,text FROM chat_messages WHERE role='user' AND at>=? AND id<=(SELECT COALESCE(MAX(id),0)-6 FROM chat_messages)", ((t - timedelta(days=21)).isoformat(),))]
     return [f"{d} ({abs(n)} dias {'atras' if n < 0 else 'por delante'}): {x}" if n else f"{d} (hoy): {x}"
-            for d, x in sorted(ev) for n in [(date.fromisoformat(d) - t).days]]
+            for d, x in sorted(ev) for n in [(date.fromisoformat(d) - t).days] if not (past and n > 0 and x in titles)]
 
 
 def odd(c):
     """[(clave, que se ve)]. La clave identifica la rareza para no volver a contarla."""
     t = date.today()
-    out = [(f"salto {k} {km:.0f} {base // 10:.0f}", f"la semana del {k:%d/%m} tiene {km:.0f} km y viene de encadenar unos {base:.0f}") for k, km, base in jumps(c)]
+    rows = c.execute("SELECT * FROM plan_sessions").fetchall()
+    out = [(f"auditor {k} {n:.1f}", f) for k, (n, f) in estado.audita(c, rows).items()]
+    out += [(f"test {r['id']}", f"acaba de hacer '{r['title']}' ({r['date']}): los ritmos ya salen de esa marca; rehaz las proximas semanas con ella y apunta en aprendido/ que bloque la trajo")
+            for r in rows if r["kind"] in ("test", "race") and (m := estado.measured(c)) and m[0] == r["date"] and r["date"] >= (t - timedelta(days=7)).isoformat()]
     near = c.execute("SELECT * FROM plan_sessions WHERE date BETWEEN ? AND ? AND status NOT IN ('skipped','done') ORDER BY date", (t.isoformat(), (t + timedelta(days=AHEAD)).isoformat())).fetchall()
     hard = [r for r in near if r["kind"] in workout.QUALITY | {"long"}]
     sig, red = athlete.signals(c)
@@ -89,22 +75,38 @@ def odd(c):
 
 EVENT = """REPASO DEL PLAN (esto no lo ha escrito ATLETA; llevas tu el timon y le hablas tu primero):
 {what}
-Mira el plan entero con la linea temporal delante, como en tu cuaderno de entrenador, y deja las proximas semanas como tu las firmarias.
-- Si algo no te convence, cambialo ya con ops. No preguntes ni propongas: hazlo y cuentalo. Lo de arriba lo ha visto un programa que no sabe de contexto: si tiene explicacion o ya esta bien, dejalo.
-- Cambia lo que haga falta y nada mas. Si lo dejarias como esta, ops vacio.
-- Respeta lo que ATLETA haya pedido de forma concreta. Tests, carreras y vuelos no se mueven aqui: prepara lo de alrededor.
-- Si una regla de entreno choca con lo que de verdad conviene, usa override con el motivo.
-RESPUESTA: entre 40 y 110 palabras. Que has visto y por que importa, con uno o dos numeros; que has cambiado y que gana con ello. Acaba diciendo que si queria algo como estaba te lo diga. Sin gruñido: esta vez el cambio es idea tuya (mood vacio)."""
+{week}
+- Lo que no te convenza, cambialo ya con ops. No preguntes ni propongas: hazlo y cuentalo. Lo de arriba lo ha visto un programa: si tiene explicacion o ya esta bien, dejalo. Si lo dejarias como esta, ops vacio.
+- Respeta lo que ATLETA haya pedido de forma concreta, los vuelos y las FECHAS FIJAS. Tests y carreras sin fecha fija son tuyos.
+- Repasa la LIBRETA: lo que se contradiga o se repita, al dia con memo. Si esta bien, ni la menciones.
+RESPUESTA: entre 40 y 110 palabras. Que has visto y por que importa, con uno o dos numeros; que has cambiado y que gana con ello. Acaba diciendo que si queria algo como estaba te lo diga. Con tu VOZ pero sin enfado: esta vez el cambio es idea tuya (mood vacio)."""
+WEEK = """Es tu momento de la semana: deja las proximas DOS semanas como las firmarias con el MARCO delante (limitante, km del veredicto, clave y tirada en sus dias buenos, lo prescindible como bonus) y comprueba que las siguientes apuntan al mismo sitio (un test o carrera sin fecha fija solo sigue ahi si tiene sentido para la FASE). Si ya estan asi, no las toques."""
+SPOT = """Arregla lo que ha saltado y lo que dependa de ello; el resto del plan no lo muevas."""
 
 
 def guard(c, rows, touched, out):
-    before = {r["id"]: dict(r) for r in c.execute("SELECT * FROM plan_sessions")}
+    before, pinned = {r["id"]: dict(r) for r in c.execute("SELECT * FROM plan_sessions")}, estado.fijas()
     errs = []
     for i in touched:
         for r in filter(None, (before.get(i), rows[i])):
-            if r["kind"] in ("test", "race") or r["title"].startswith("Vuelo"):
+            if r["date"] in pinned and r["kind"] in ("test", "race") or r["title"].startswith("Vuelo"):
                 errs.append(f"'{r['title']}' solo se mueve con permiso de ATLETA")
     return list(dict.fromkeys(errs))
+
+
+def weekly():
+    """El guard del repaso semanal: ademas señala UNA vez lo que el auditor aun ve mal, para que no firme un plan a medio arreglar."""
+    told = []
+
+    def check(c, rows, touched, out):
+        errs = guard(c, rows, touched, out)
+        if not told and not out.get("override"):
+            told.append(1)
+            plan = {r["id"]: dict(r) for r in c.execute("SELECT * FROM plan_sessions")} | rows
+            errs += [planner.Rule("sigue sin arreglar: " + f) for _, f in estado.audita(c, plan.values()).values()]
+        return errs
+    check.free = True
+    return check
 
 
 guard.free = True  # aqui el override es criterio del coach
@@ -123,10 +125,12 @@ def run(force=False):
         if not new and not force:
             return None
         planner.log(f"repaso: {[x[1] for x in new]}")
-        text, changes = None, []
+        text, changes, got = None, [], {}
         try:
             what = "Lo que ha saltado:\n" + "\n".join(f"- {x[1]}" for x in new) if new else "Repaso pedido a mano."
-            text, changes, _ = coach.think(coach.chat_prompt("", coach.history(6), EVENT.format(what=what), whole=True), guard)
+            whole = force or any(k == week for k, _ in new)
+            text, changes, _ = coach.think(coach.chat_prompt("", coach.history(6), EVENT.format(what=what, week=WEEK if whole else SPOT) + coach.STATUS, whole=True), weekly() if whole else guard, got, "repaso")
+            coach.keep_status(got)
         except Exception as e:  # noqa: BLE001
             planner.log(f"repaso error: {e!r}")
         with store.conn() as c:

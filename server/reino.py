@@ -1,4 +1,4 @@
-"""API de la app: dificultad, estrellas, viaje, estadisticas y curvas. Solo lectura sobre training.db.
+"""API de Setaspeed (app movil): dificultad, estrellas, viaje, estadisticas y curvas. Solo lectura sobre training.db.
 
 Los umbrales de pulso son los del coach (athlete.toml), no los del reloj.
 """
@@ -18,6 +18,8 @@ from flask import Blueprint, Response, jsonify, request
 
 import config
 import garmin_ops as g
+import hills
+import zonas
 import scenes
 import store
 import workout
@@ -86,8 +88,9 @@ def difficulty(kind, minutes, steps):
     return min(10, max(1, round(score / 15.5)))
 
 
-def tier(level):
-    return "boss" if level >= BOSS_FROM else "fort" if level >= FORT_FROM else ""
+def tier(level, kind=""):
+    """Las series, por cortas que sean, son fortaleza: un companero de rodaje el dia de umbral confunde."""
+    return "boss" if level >= BOSS_FROM else "fort" if level >= FORT_FROM or kind in ("threshold", "vo2max", "race_pace") else ""
 
 
 # ---------------- estrellas ----------------
@@ -98,18 +101,20 @@ def laps_of(raw):
         return []
 
 
-def stars(kind, description, km_target, steps, act, laps):
-    """Tres criterios: completar, precision y control. None si no se puede juzgar."""
+def stars(kind, description, km_target, steps, act, laps, z=None):
+    """Tres criterios: completar, precision y control. None si no se puede juzgar. z: las zonas que regian ese dia (zonas.at)."""
     if not act:
         return None
+    lt, top = (z["lt"], z["easy"]) if z else (LT_HR, EASY_HR_MAX)
     km = act["km"]
     out = [{"name": "Completado", "ok": not km_target or km >= km_target * 0.8,
             "why": f"{km:.1f} de {km_target:g} km".replace(".", ",") if km_target else f"{km:.1f} km".replace(".", ",")}]
     reps = [x for x in laps if x.get("intensityType") in ("ACTIVE", "INTERVAL") and (x.get("averageSpeed") or 0) > 0 and (x.get("duration") or 0) >= 60]
     goals = [s for s in flat_steps(steps, kind) if s["hard"] and s["pace"]]
     if kind in QUALITY and goals and len(reps) == len(goals):
-        hit = [s["pace"][0] - 3 <= 1000 / x["averageSpeed"] <= s["pace"][1] + 3 for s, x in zip(goals, reps)]
-        fast = sum(1000 / x["averageSpeed"] < s["pace"][0] - 3 for s, x in zip(goals, reps))
+        real = [hills.near(x, *s["pace"]) for s, x in zip(goals, reps)]  # con cuesta vale el equivalente en llano
+        hit = [s["pace"][0] - 3 <= p <= s["pace"][1] + 3 for s, p in zip(goals, real)]
+        fast = sum(p < s["pace"][0] - 3 for s, p in zip(goals, real))
         out.append({"name": "Precisión", "ok": sum(hit) >= 0.8 * len(hit),
                     "why": f"{sum(hit)} de {len(hit)} series en ritmo, con 3 s de margen" + (f", {fast} demasiado rápidas" if fast else "")})
         cap = re.search(r"pasar de (\d{3})", description or "")
@@ -117,16 +122,17 @@ def stars(kind, description, km_target, steps, act, laps):
             ok = sum((x.get("maxHR") or 0) <= int(cap[1]) for x in reps)
             out.append({"name": "Control", "ok": ok >= 0.8 * len(reps), "why": f"{ok} de {len(reps)} series sin pasar de {cap[1]} ppm"})
         elif kind == "vo2max":
-            d = 1000 / reps[0]["averageSpeed"] - 1000 / reps[-1]["averageSpeed"]
+            d = hills.lap_pace(reps[0]) - hills.lap_pace(reps[-1])
             out.append({"name": "Control", "ok": abs(d) <= 6, "why": f"{abs(d):.0f} s entre la primera y la última"})
         else:
-            ok = sum((x.get("averageHR") or 0) <= LT_HR for x in reps)
-            out.append({"name": "Control", "ok": ok >= 0.8 * len(reps), "why": f"{ok} de {len(reps)} series por debajo del umbral ({LT_HR})"})
+            ok = sum((x.get("averageHR") or 0) <= lt for x in reps)
+            out.append({"name": "Control", "ok": ok >= 0.8 * len(reps), "why": f"{ok} de {len(reps)} series por debajo del umbral ({lt})"})
     elif kind not in QUALITY:
         if km_target:
             out.append({"name": "Precisión", "ok": abs(km - km_target) <= 0.15 * km_target, "why": "distancia prevista, ni corta ni larga"})
         if act["hr"]:
-            out.append({"name": "Control", "ok": act["hr"] <= EASY_HR_MAX, "why": f"pulso medio {act['hr']:.0f}, tope {EASY_HR_MAX}"})
+            hr = hills.fair(act["hr"], act.get("hills") or {})
+            out.append({"name": "Control", "ok": hr <= top, "why": f"pulso medio {act['hr']:.0f}" + (f", {hr:.0f} sin las cuestas" if hr < act["hr"] else "") + f", tope {top}"})
     return out
 
 
@@ -139,18 +145,18 @@ def last_done(c):
     a, b = (date.today() - timedelta(days=4)).isoformat(), date.today().isoformat()
     for r in c.execute("SELECT * FROM plan_sessions WHERE date BETWEEN ? AND ? AND status!='skipped' AND kind!='rest' ORDER BY date DESC,id", (a, b)).fetchall():
         act = None if r["kind"].startswith("gym") else c.execute(
-            "SELECT duration_seconds,distance_meters,avg_heart_rate,lap_splits_json FROM activities WHERE date=? AND activity_type='running' ORDER BY distance_meters DESC LIMIT 1", (r["date"],)).fetchone()
+            "SELECT activity_id,duration_seconds,distance_meters,avg_heart_rate,lap_splits_json FROM activities WHERE date=? AND activity_type='running' ORDER BY distance_meters DESC LIMIT 1", (r["date"],)).fetchone()
         if not act and r["status"] != "done":
             continue
         steps = json.loads(r["steps_json"]) if r["steps_json"] else workout.infer(r["kind"], r["title"])
         lv = difficulty(r["kind"], r["min_target"], steps)
-        out = {"date": r["date"], "title": r["title"], "kind": r["kind"], "level": lv or 0, "tier": tier(lv) or "", "km": "", "time": "", "pace": "", "medals": []}
+        out = {"date": r["date"], "title": r["title"], "kind": r["kind"], "level": lv or 0, "tier": tier(lv or 0, r["kind"]), "km": "", "time": "", "pace": "", "medals": []}
         if act and act["distance_meters"] and act["duration_seconds"]:
             km, sec = act["distance_meters"] / 1000, round(act["duration_seconds"])
             p = round(act["duration_seconds"] / km)
             out |= {"km": f"{km:.1f}".removesuffix(".0").replace(".", ","), "pace": f"{p // 60}:{p % 60:02d}",
                     "time": (f"{sec // 3600}:{sec // 60 % 60:02d}" if sec >= 3600 else str(sec // 60)) + f":{sec % 60:02d}",
-                    "medals": [bool(x["ok"]) for x in stars(r["kind"], r["description"], r["km_target"], steps, {"km": km, "hr": act["avg_heart_rate"]}, laps_of(act["lap_splits_json"]))]}
+                    "medals": [bool(x["ok"]) for x in stars(r["kind"], r["description"], r["km_target"], steps, {"km": km, "hr": act["avg_heart_rate"], "hills": hills.get(c, act["activity_id"])}, laps_of(act["lap_splits_json"]), zonas.at(c, r["date"]))]}
         return out
     return None
 
@@ -168,7 +174,7 @@ def widget_feed():
     days = {}
     for r in rows:
         lv = difficulty(r["kind"], r["min_target"], json.loads(r["steps_json"]) if r["steps_json"] else workout.infer(r["kind"], r["title"]))
-        days.setdefault(r["date"], {"date": r["date"], "title": r["title"], "kind": r["kind"], "level": lv or 0, "tier": tier(lv) or ""})
+        days.setdefault(r["date"], {"date": r["date"], "title": r["title"], "kind": r["kind"], "level": lv or 0, "tier": tier(lv or 0, r["kind"])})
     for d in days.values():
         if d["date"] in wild:
             d["gig"] = wild[d["date"]]
@@ -258,11 +264,11 @@ def decorate(c, r, d):
     """Anade a una sesion del plan nivel, tipo y estrellas. Lo llama server.row_out."""
     steps = json.loads(r["steps_json"]) if r["steps_json"] else workout.infer(r["kind"], r["title"])
     d["level"] = difficulty(r["kind"], r["min_target"], steps)
-    d["tier"] = tier(d["level"])
+    d["tier"] = tier(d["level"] or 0, r["kind"])
     act = d.get("activity")
     if act:
         row = c.execute("SELECT lap_splits_json FROM activities WHERE activity_id=?", (act["activity_id"],)).fetchone()
-        d["stars"] = stars(r["kind"], r["description"], r["km_target"], steps, act, laps_of(row[0]))
+        d["stars"] = stars(r["kind"], r["description"], r["km_target"], steps, {**act, "hills": hills.get(c, act["activity_id"])}, laps_of(row[0]), zonas.at(c, r["date"]))
     return d
 
 
@@ -361,15 +367,17 @@ def stats():
         import party
         off = party.mornings(c)
         vo2 = [dict(r) for r in c.execute("SELECT date,vo2max_running v FROM daily_metrics WHERE vo2max_running IS NOT NULL ORDER BY date")]
+        import sensors
+        sens = sensors.view(c)
         dyn = []
-        for r in c.execute("SELECT date,json_extract(raw_json,'$.summaryDTO') s FROM activities WHERE activity_type='running' AND distance_meters>3000 "
+        for r in c.execute("SELECT date,json_extract(raw_json,'$.summaryDTO') s,json_extract(raw_json,'$.metadataDTO.sensors') sens FROM activities WHERE activity_type='running' AND distance_meters>3000 "
                            "ORDER BY date DESC LIMIT 20"):
             s = json.loads(r["s"] or "{}")
-            dyn.append({"date": r["date"], "cadence": s.get("averageRunCadence"), "gct": s.get("groundContactTime"), "vo": s.get("verticalOscillation"),
+            dyn.append({"date": r["date"], "strap": '"HEART_RATE"' in (r["sens"] or ""), "cadence": s.get("averageRunCadence"), "gct": s.get("groundContactTime"), "vo": s.get("verticalOscillation"),
                         "stride": s.get("strideLength"), "power": s.get("averagePower")})
     return jsonify(year=year, years=years, run={k: round(run[k], 1) for k in run.keys()}, months=[month.get(i, 0) for i in range(1, 13)], sports=sports,
-                   ever={"km": round(ever[0]), "since": (ever[1] or "")[:4]}, steps=steps, weeks=weeks, daily=daily, vo2=vo2, dynamics=dyn[::-1],
-                   journey=journey(run["km"]), journey_ever=journey(ever[0]), weather=weather(daily, off))
+                   ever={"km": round(ever[0]), "since": (ever[1] or "")[:4]}, steps=steps, weeks=weeks, daily=daily, vo2=vo2, dynamics=dyn[::-1], sensors=sens,
+                   journey=journey(run["km"]), journey_ever=journey(ever[0]), weather=weather(daily, off), coach=frame(), zones=zone_card())
 
 
 def weather(daily, off=()):
@@ -452,7 +460,9 @@ def stream(aid):
     os.makedirs(STREAMS, exist_ok=True)
     f = f"{STREAMS}/{aid}.json"
     if os.path.exists(f):
-        return jsonify(json.load(open(f)))
+        old = json.load(open(f))
+        if "alt" in (old.get("points") or [{}])[0]:  # las guardadas antes no traian la altura
+            return jsonify(old)
     try:
         d = g.client().get_activity_details(str(aid), maxchart=2000, maxpoly=0)
     except Exception as e:  # noqa: BLE001
@@ -481,8 +491,30 @@ def stream(aid):
             return sum(v) / len(v) if v else None
         sp = avg("directSpeed")
         pts.append({"t": round(col(chunk[0], "sumDuration") or 0), "hr": round(avg("directHeartRate") or 0) or None,
-                    "pace": round(1000 / sp) if sp and sp > 1.6 else None, "power": round(avg("directPower") or 0) or None,
+                    "pace": round(1000 / sp) if sp and sp > 1.6 else None, "power": round(avg("directPower") or 0) or None, "alt": round(avg("directElevation"), 1) if avg("directElevation") is not None else None,
                     "stamina": round(avg("directAvailableStamina")) if avg("directAvailableStamina") is not None else None})
     out = {"points": pts, "zones": [{"name": z[0], "from": z[1], "to": z[2], "sec": round(s)} for z, s in zip(ZONES, zones)]}
     _write(f, out)
     return jsonify(out)
+
+
+def frame():
+    """Fase y veredicto de la semana para Datos > Forma. Si falla, la pestaña sale igual."""
+    import coach
+    import estado
+    try:
+        with store.conn() as c:
+            return estado.view(c, coach.metrics())
+    except Exception as e:  # noqa: BLE001
+        print("frame", repr(e), flush=True)
+        return None
+
+
+def zone_card():
+    """Zonas de hoy, de donde salen y que les falta, para Datos > Correr."""
+    try:
+        with store.conn() as c:
+            return zonas.view(c)
+    except Exception as e:  # noqa: BLE001
+        print("zonas", repr(e), flush=True)
+        return None

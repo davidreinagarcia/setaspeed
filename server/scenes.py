@@ -1,5 +1,6 @@
 """Escenas ya montadas para el widget del iPhone: decorado, Boletus y el personaje del dia en una sola imagen a 3x."""
 import io
+import re
 from functools import lru_cache
 
 from PIL import Image
@@ -57,11 +58,26 @@ def mini(who):
     return f.getvalue()
 
 
+@lru_cache(maxsize=32)
+def strip(w, who):
+    """Los personajes de los dias que vienen en una sola imagen: el iPhone baja 8 por carga como mucho. Celdas a 6 pt, como coming() en widget.js."""
+    o = Image.new("RGBA", (w * K, 36 * K))
+    cell = (w - 6 * (len(who) - 1)) / len(who)
+    for i, n in enumerate(who):
+        a = figure(n, 36)
+        o.paste(a, (round((i * (cell + 6) + cell / 2) * K - a.width / 2), 36 * K - a.height), a)
+    f = io.BytesIO()
+    o.quantize(200, method=Image.Quantize.FASTOCTREE).save(f, "PNG", optimize=True)
+    return f.getvalue()
+
+
 def serve(name, rows):
-    """name: 'l.camino_mar.bo_run.raccoon.0' o 'mini.raccoon'. Solo lo que ya sale en el plan publico. Devuelve (bytes, tipo) o None."""
+    """name: 'l.camino_mar.bo_run.raccoon.0', 'mini.raccoon' o 'tira.310.raccoon.otter'. Solo lo que ya sale en el plan publico. Devuelve (bytes, tipo) o None."""
     p = name.split(".")
     if len(p) == 2 and p[0] == "mini" and p[1] in {r["sprite"] for r in rows}:
         return mini(p[1]), "image/png"
+    if p[0] == "tira" and 3 <= len(p) <= 8 and re.fullmatch(r"[1-4]\d\d", p[1]) and set(p[2:]) <= {r["sprite"] for r in rows}:
+        return strip(int(p[1]), tuple(p[2:])), "image/png"
     if len(p) == 5 and p[0] in SIZES and p[4] in ("0", "1") and p[2] in ME and any((r["scene"], r["sprite"]) == (p[1], p[3]) and (p[2] == r["me"] or p[2] in GIG and r["me"] in GIG) for r in rows):
         return scene(p[0], p[1], p[2], p[3], p[4] == "1"), "image/jpeg"
     return None

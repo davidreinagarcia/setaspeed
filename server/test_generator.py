@@ -34,8 +34,8 @@ class T(unittest.TestCase):
         with store.conn() as c:
             for t in ("activities", "plan_sessions", "plan_drafts", "blocked_days"):
                 c.execute(f"DELETE FROM {t}")
-            for i in range(1, 25):
-                c.execute("INSERT INTO activities(activity_id,date,name,activity_type,distance_meters) VALUES(?,?,'x','running',?)", (str(i), (date.today() - timedelta(days=i)).isoformat(), 14000 if i == 5 else 7000))
+            for i in range(1, 64):
+                c.execute("INSERT INTO activities(activity_id,date,name,activity_type,distance_meters) VALUES(?,?,'x','running',?)", (str(i), (date.today() - timedelta(days=i)).isoformat(), 14000 if i == 5 else 7000 if i < 29 else 6000))
         self.c = app.test_client()
 
     def days(self, week=WEEK):
@@ -179,6 +179,9 @@ class T(unittest.TestCase):
                 a = self.c.get(U + f"widget?img={z}.{d['scene']}.{d['me']}.{d['sprite']}.{late}")
                 self.assertEqual((a.status_code, a.mimetype), (200, "image/jpeg"))
         self.assertEqual(self.c.get(U + "widget?img=mini." + d["sprite"]).mimetype, "image/png")
+        self.assertEqual(self.c.get(U + f"widget?img=tira.310.{d['sprite']}.{d['sprite']}").mimetype, "image/png")
+        for bad in ("tira.310", "tira.9999." + d["sprite"], "tira.310.boss_arena", "tira.310." + ".".join([d["sprite"]] * 7)):
+            self.assertEqual(self.c.get(U + "widget?img=" + bad).status_code, 404)
         # Noche de fiesta: antes de empezar manda el entreno; despues, la fiesta, con cualquiera de sus poses
         import party
         party.init()

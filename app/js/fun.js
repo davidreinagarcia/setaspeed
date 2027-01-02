@@ -1,7 +1,8 @@
 // Pestana Stats: tus numeros reales comparados con cosas del mundo. Cada comparacion dice con que cuenta.
 import { S, render, fail } from './main.js';
 import { api } from './api.js';
-import { $, esc, num, img, MON, DOW, D, iso, short } from './util.js';
+import { $, esc, num, img, MON, DOW, D, iso, short, mmss } from './util.js';
+import { columns } from './charts.js';
 let WORLD = null;
 const HOMES = { alicante: 'Alicante', atlanta: 'Atlanta' }, up = x => Math.max(0, Math.min(1, x));
 export async function loadFun() { try { const [f, w] = await Promise.all([api('reino/fun'), WORLD || fetch('js/world.json').then(r => r.json())]); S.fun = f; WORLD = w; if (S.tab === 'fun') render(true); } catch (e) { fail(e.kind ? e : new Error('No se ha podido cargar el mapa.')); } }
@@ -78,6 +79,15 @@ const spans = F => { const now = +F.today.slice(0, 4), ys = Object.keys(F.spans)
 export const strip = () => { if (!S.fun || !WORLD) return ''; const [, ys, k] = spans(S.fun); return years(S.fun, ys, k); };
 export function bindStrip(v) { const r = $('.yrs', v), on = $('[aria-pressed=true]', r); r.scrollLeft = on.offsetLeft - (r.clientWidth - on.offsetWidth) / 2;
   r.onclick = e => { const b = e.target.closest('[data-span]'); if (b) { S.fspan = b.dataset.span; render(true); } }; }
+const SPORT = { running: 'Correr', cycling: 'Bici', road_biking: 'Bici de carretera', mountain_biking: 'Bici de montaña', hiking: 'Montaña', swimming: 'Natación', lap_swimming: 'Natación', walking: 'Caminar' };
+/** El periodo en numeros: totales, km por mes (o por año) y deportes */
+function totals(f, F, k) {
+  const ever = k === 'ever', ys = Object.keys(F.spans).filter(x => x !== 'ever').sort(), key = ever ? ys : MON, v = ever ? ys.map(y => (F.spans[y].alt?.sport === f.sport ? F.spans[y].alt : F.spans[y].sport === f.sport ? F.spans[y] : { km: 0 }).km) : MON.map((_, i) => Object.entries(f.days).reduce((a, [d, km]) => a + (+d.slice(5, 7) === i + 1 ? km : 0), 0));
+  return `<section class="fc fc-year"><h2>${ever ? 'Todos tus años' : 'Tu ' + k + ' en números'}</h2><div class="kv"><div><b>${num(f.km)}</b>km</div><div><b>${num(f.n)}</b>${f.sport === 'run' ? 'carreras' : 'entrenos'}</div><div><b>${num(f.h)} h</b>en marcha</div><div><b>${num(f.longest, 1)}</b>km, lo más largo</div><div><b>${num(f.kcal)}</b>kcal</div>${f.walked ? `<div><b>${num(f.walked / 1e6, 1)}</b>millones de pasos</div>` : ''}</div>
+  <h3>Kilómetros por ${ever ? 'año' : 'mes'}</h3>${columns({ label: 'Kilómetros', data: v.map(x => Math.round(x)), labels: key.map(x => ever ? x.slice(2) : x[0].toUpperCase()), tips: key.map((x, i) => `${x}: ${num(v[i], 1)} km`), hint: ever ? 'Toca un año.' : 'Toca un mes.' })}
+  ${f.sports.length > 1 ? `<table>${f.sports.map(([t, n, km]) => `<tr><td>${SPORT[t] || esc(t.replace(/_/g, ' '))}</td><td>${num(n)} ${n === 1 ? 'vez' : 'veces'}</td><td>${num(km)} km</td></tr>`).join('')}</table>` : ''}</section>`;
+}
+const records = () => { const r = S.garmin?.records || []; return r.length ? `<section class="fc fc-rec"><h2>Tus récords</h2><table>${r.map(x => `<tr><td>${esc(x.name)}</td><td><b>${x.type === 7 ? num(x.value / 1000, 1) + ' km' : mmss(x.value)}</b></td><td>${x.date ? `${short(x.date)}/${x.date.slice(2, 4)}` : ''}</td></tr>`).join('')}</table><p class="fo">Los que tiene guardados Garmin, de cualquier año.</p></section>` : ''; };
 export function funView() {
   const F = S.fun; if (!F || !WORLD) return '<p class="loading dots">Desplegando el mapa</p>';
   const [now,, k] = spans(F), base = F.spans[k], f = base.alt && base.alt.sport === S.fsport ? base.alt : base, all = f.sport === 'all' || (!f.sport && k === 'ever'), ever = k === 'ever', home = S.home || S.places[S.plan.today] || 'alicante', j = f.journey[home], r = j.reached, n = j.next, H = HOMES[home];
@@ -86,7 +96,7 @@ export function funView() {
   return `<div class="pad fun">${base.alt ? seg('Deporte', [['run', 'Corriendo'], ['all', 'Todos los deportes']], 'sport') : ''}
   <section class="fc fc-trip"><div class="hd">${art('globo')}<h1>${esc(say)}</h1></div>${seg('Salida', Object.entries(HOMES).map(([v, t]) => [v, 'Desde ' + t]), 'home')}${world(f, home, S.wide)}${f.km > 3600 ? '' : seg('Zoom', [['0', 'De cerca'], ['1', 'El mundo']], 'wide')}
   <p><b>${num(f.km)} km</b> ${all ? 'sumando todos los deportes' : 'corriendo'}.${n ? ` Próxima ciudad: <b>${esc(n.city)}</b>. Te faltan ${num(n.left)} km.` : ' Ya has pasado por todas las ciudades.'}</p><p class="fo">En línea recta. El círculo naranja marca hasta dónde habrías llegado.</p></section>
-  ${f.n ? moon(f) + climb(f) + (ever ? '' : sky(f, +k)) + heart(f) + (f.litres >= 1 ? bath(f) : '') + paella(f) + clock(f) + week(f) + dreams(f) : `<p>Aún no hay entrenos en ${k}. Tus estadísticas aparecerán aquí cuando hagas el primero.</p>`}</div>`;
+  ${f.n ? totals(f, F, k) + moon(f) + climb(f) + (ever ? '' : sky(f, +k)) + heart(f) + (f.litres >= 1 ? bath(f) : '') + paella(f) + clock(f) + week(f) + dreams(f) + records() : `<p>Aún no hay entrenos en ${k}. Tus estadísticas aparecerán aquí cuando hagas el primero.</p>`}</div>`;
 }
 export function bindFun(v) {
   v.onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.sport) S.fsport = d.sport; else if (d.home) S.home = d.home; else if (d.wide) S.wide = d.wide === '1'; else return; render(true); }; }

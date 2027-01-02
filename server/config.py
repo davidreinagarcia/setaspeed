@@ -56,6 +56,7 @@ AGENT_MODEL = _get("agent", "model")
 HOST = _get("server", "host")
 PORT = _get("server", "port")
 PASSWORD = _get("server", "password")
+WATCH_KEY = _C["server"].get("watch_key", "")  # vacia: el reloj no puede mandar la noche
 PUBLIC_URL = _get("server", "public_url").rstrip("/") or f"http://localhost:{PORT}"
 MORNING = _get("schedule", "morning_hour")
 EVERY_MIN = _get("schedule", "check_every_min")

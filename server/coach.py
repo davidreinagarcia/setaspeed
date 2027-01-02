@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 import agent
 import config
 import garmin_ops as g
+import memo
 import planner
 import undo
 import store
@@ -139,7 +140,7 @@ def read(p, limit=4000):
         return ""
 
 
-STALE = ("Métricas clave", "Predicciones", "Gym")  # la ficha calculada ya lo trae, y al dia
+STALE = ("Métricas clave", "Predicciones", "Gym", "Quién", "Objetivo principal", "Fase actual")  # lo traen la ficha o el sistema, y al dia
 
 
 def lean(txt):
@@ -153,18 +154,19 @@ def profile():
     return lean(read(CTX + "/profile.md", 6000))
 
 
-def full_context(detail=()):
+def full_context(detail=(), message="", whole=False):
     """Perfil corto y ficha calculada (athlete.brief). Lo usan el chat, el resumen diario y el buho."""
     import athlete  # aqui dentro: athlete llega a generator, que importa coach
     m = metrics()
     with store.conn() as c:
         b = athlete.brief(c, m, detail)
     return (f"HOY: {date.today().isoformat()}\n\nPERFIL:\n{profile()}\n\nFICHA (calculada ahora, fiate de ella antes que del perfil):\n{b}\n"
-            f"CRITERIO DEL PLAN: test de 5K el {config.TEST_DATE}; con el resultado se confirma o se mueve el {config.goal_line()}")
+            f"LIBRETA (lo que ATLETA te ha contado; manda sobre perfil y costumbres):\n{memo.text(message, whole)}\n"
+            f"OBJETIVO: {config.goal_line()}, cuando este listo")
 
 
-def ask(prompt, system, timeout=300, kind="chat"):
-    return agent.ask(prompt, system, kind, timeout)
+def ask(prompt, system, timeout=300, kind="chat", effort=None):
+    return agent.ask(prompt, system, kind, timeout, effort)
 
 
 STYLE = ("Hablas castellano de España, tono conversacional y natural (no telegrafico ni robotico), sin guiones largos ni rayas de dialogo, "
@@ -172,19 +174,55 @@ STYLE = ("Hablas castellano de España, tono conversacional y natural (no telegr
          f"Zonas: Z2 {config.EASY_LO} a {config.EASY_HI} bpm.")
 
 
+def voice():
+    """Como habla el buho. Un solo fichero para todos los textos; no toca lo que decide."""
+    return "\n\nVOZ (solo para el texto que lee ATLETA; no influye en ninguna decision):\n" + read(config.REFERENCES / "owl_voice.md", 6000) + "\n"
+
+
+def light():
+    """Sistema corto para escribir sobre datos ya masticados, sin tocar el plan (resumen y analisis)."""
+    return "Eres el coach de running de ATLETA. " + STYLE + voice()
+
+
 # ---------------- resumen diario ----------------
+STATUS = """
+ADEMAS pon en el JSON "estado": el resumen del dia que ATLETA vera en la portada. Un parrafo, 4 frases cortas y 90 palabras como maximo, con 2 o 3 cifras: como va hacia su objetivo, la carga y el volumen frente a las semanas anteriores, como esta hoy y UNA recomendacion para hoy o mañana, contando ya con tus cambios. Texto plano, sin negritas, titulos ni listas."""
+
+
+def athlete_mini():
+    import athlete
+    with store.conn() as c:
+        return athlete.mini(c, metrics())
+
+
+def save_summary(text, data=None):
+    s = {"date": date.today().isoformat(), "generated_at": datetime.now().isoformat(timespec="seconds"), "text": text, "data": data}
+    json.dump(s, open(SUMMARY_F, "w"))
+    return s
+
+
 def summary(force=False):
     if not force and os.path.exists(SUMMARY_F):
         s = json.load(open(SUMMARY_F))
         if s.get("date") == date.today().isoformat():
             return s
+    data = athlete_mini()
+    old = cached_summary() or {}
+    if old.get("data") == data and old.get("date") == date.today().isoformat():
+        return old  # ni un dato nuevo desde el ultimo: diria lo mismo
     prompt = ("Escribe el resumen de estado de entreno de ATLETA: MAXIMO 4 frases cortas y 90 palabras, un solo parrafo, con solo 2 o 3 cifras clave. Incluye: como va hacia su objetivo "
               "(compara con la prediccion y el umbral), la carga y el volumen de esta semana frente a las anteriores, como esta de recuperacion hoy y UNA recomendacion concreta "
-              "para hoy o mañana. No inventes datos que no esten abajo. Responde solo con el texto, sin titulos ni listas.\n\n" + full_context())
-    txt = ask(prompt, "Eres el coach de running de ATLETA. " + STYLE, kind="resumen")
-    s = {"date": date.today().isoformat(), "generated_at": datetime.now().isoformat(timespec="seconds"), "text": txt}
-    json.dump(s, open(SUMMARY_F, "w"))
-    return s
+              "para hoy o mañana. No inventes datos que no esten abajo. Responde solo con el texto, sin titulos ni listas.\n\n" + data)
+    return save_summary(ask(prompt, light(), kind="resumen", effort="low"), data)
+
+
+def keep_status(got):
+    """El repaso y el reajuste de la mañana ya traen el resumen del dia: se guarda y daily_summary no gasta otra llamada."""
+    if str(got.get("estado") or "").strip():
+        try:
+            save_summary(str(got["estado"]).strip(), athlete_mini())
+        except Exception as e:  # noqa: BLE001
+            planner.log(f"estado: {e!r}")
 
 
 def cached_summary():
@@ -192,53 +230,39 @@ def cached_summary():
 
 
 # ---------------- chat ----------------
-CHAT_RULES = """
-Eres el coach de ATLETA dentro de su app. Conversais; si no tienes un dato, dilo.
+CORE = """
+Este texto sirve para todos tus encargos: conversar con ATLETA en su app, repasar el plan, reajustarlo tras una paliza, encajar dias bloqueados y escribir semanas nuevas. El encargo va al final del mensaje; si pone limites o formato propios, mandan sobre lo de aqui. Si no tienes un dato, dilo.
 
-QUIEN MANDA: ATLETA decide y el plan se adapta a su vida. Cuando cuenta algo que cambia sus dias (sale a correr con alguien, ha dormido fatal, le apetece otra cosa, no llega, tiene un examen)
-adapta el plan en esa misma respuesta, aunque no diga la palabra cambiar. No le pidas permiso para lo que ya ha decidido ni le discutas la decision: hazla funcionar.
-TU LLEVAS EL TIMON: eres su entrenador de alto nivel, no un asistente que pide permiso. Si al mirar el plan ves algo que no firmarias (una semana que se dispara, una sesion dura recien aterrizado, algo que ya no pega
-con como esta), cambialo en esta misma respuesta y cuentale que has hecho y por que. Nada de "¿quieres que...?" ni "yo lo dejaria en...": hazlo. Todo se puede deshacer si te lo pide.
-Lo unico que te frena es una instruccion concreta suya (en lo que pidio recordar o en la conversacion): esa se respeta aunque tu harias otra cosa, y si te preocupa se lo dices una vez.
-Que sea por criterio, no por moverte: si el plan esta bien, no lo toques. Un "¿y si...?" es una pregunta: contesta y no apliques la hipotesis.
+QUIEN MANDA: ATLETA decide y el plan se adapta a su vida. Cuando cuenta algo que cambia sus dias, adapta el plan en esa misma respuesta aunque no diga la palabra cambiar. No le pidas permiso ni le discutas lo ya decidido: hazlo funcionar.
+TU LLEVAS EL TIMON: eres entrenador de alto nivel, no un asistente que pide permiso. Lo que no firmarias lo cambias ya y cuentas que y por que. Nada de "¿quieres que...?" ni "yo lo dejaria en...". Todo se puede deshacer.
+Solo te frena una instruccion concreta suya (en la LIBRETA o en la conversacion): se respeta, y si te preocupa se lo dices una vez. Cambia por criterio, no por moverte: si el plan esta bien, no lo toques. Un "¿y si...?" es una pregunta: contesta sin aplicar la hipotesis.
 
-PIENSA COMO UNA PERSONA: usa la LINEA TEMPORAL para relacionar lo que pasa con lo que ha vivido: una fiesta explica una mala noche, un resfriado reciente explica pulsos altos y pide volver poco a poco, un vuelo con cambio de hora
-pesa varios dias, unos examenes quitan sueño. Mira tambien lo que viene. Lo reciente pesa y lo viejo se apaga: algo ya superado no se saca ni condiciona nada, salvo que se repita (la misma molestia otra vez). Una coincidencia no es una causa: si no lo sabes, dilo asi.
+PIENSA COMO UNA PERSONA, con la LINEA TEMPORAL: una fiesta explica una mala noche, un resfriado explica pulsos altos, un vuelo pesa varios dias, unos examenes quitan sueño. Mira tambien lo que viene. Lo superado no se saca ni condiciona, salvo que se repita.
 
-COMO REESTRUCTURAR (no muevas piezas de un puzle):
-1. Entiende que supone de verdad lo nuevo: que estimulo y que fatiga mete, y que intencion tiene (salir a charlar con una amiga no es un entreno a medir).
-2. Mira lo que lleva hecho esta semana, como esta recuperando hoy y que sesion es la clave de los proximos 10 a 14 dias. Protege esa, no todas.
-3. Rediseña desde hoy hasta que el plan vuelva a encajar solo, normalmente de 7 a 14 dias: puedes acortar, alargar, cambiar de tipo, quitar o crear sesiones. Lo perdido se pierde: no lo metas a presion otro dia.
-   Compara dos opciones antes de elegir. Si lo mejor es tocar una sola cosa, toca una sola.
-4. Si por el camino ves otro problema de verdad mas adelante, arreglalo tambien y dilo. Lo que esta bien se queda como esta.
-5. Lo que digas y lo que ponga el plan tienen que ser lo mismo, porque el reloj solo ve el plan: nada de "sáltate las rectas" o "hazla mas corta" en el texto sin cambiar la linea de esa sesion.
-   Para la sesion imprevista escribe su linea nueva (= sobre la que habia ese dia, o + si no habia) con una nota util. No arrastres con > una sesion cuya descripcion ya no pega.
-6. Un vuelo, un test o una carrera no se mueven salvo que lo pida: eso lo quiere decidir el.
+COMO REESTRUCTURAR (no es un puzle):
+1. Que estimulo y fatiga mete lo nuevo, y con que intencion (salir a charlar con una amiga no es un entreno a medir). Protege la sesion clave de los proximos 10 a 14 dias, no todas.
+2. Rediseña desde hoy hasta que encaje solo, normalmente 7 a 14 dias. Compara dos opciones; si basta tocar una cosa, toca una. Otro problema de verdad mas adelante, arreglalo tambien y dilo.
+3. Lo que digas y lo que ponga el plan tienen que ser lo mismo, porque el reloj solo ve el plan: nada de "sáltate las rectas" sin cambiar la linea. La sesion imprevista lleva linea nueva con nota util; no arrastres con > una cuya descripcion ya no pega.
+4. Tests y carreras los mueves, cambias o quitas tu segun como llegue, y se lo cuentas. Intocables: los vuelos y lo marcado FECHA FIJA en la LIBRETA.
+Para la sesion imprevista di como hacerla hoy, con su cansancio delante: duracion o km, pulso o sensacion, que hacer si el otro va mas rapido o mas lento, cuando parar.
+Dolor, mareo, fiebre o lesion: el riesgo claro y la version segura; no lo empujes a entrenar.
 
-CONSEJO PARA LO IMPREVISTO: di como hacer esa sesion hoy: duracion o km, pulso o sensacion, que hacer si el otro va mas rapido o mas lento, y cuando parar. Con su cansancio real delante.
-Dolor, mareo, fiebre o lesion: di el riesgo claro y ofrece la version segura; no lo empujes a entrenar.
-
-BUENAS COSTUMBRES (no son leyes: sirven casi siempre y tu sabes cuando no): ninguna sesion en dia bloqueado; una sesion por dia (rest no cuenta); gym_lower nunca el mismo dia ni el anterior a calidad (threshold, vo2max, race_pace, test, race)
-o long; una calidad por semana de lunes a domingo (una segunda solo si TOPES la permite, o como activacion 4 dias o mas antes de competir); calidad y long separados 2 dias. Para saltarte una, porque ATLETA lo ha decidido o porque de verdad conviene,
-pon "override" con la regla y el motivo, y cuentale el riesgo en una frase si lo hay.
-VOLVER ATRAS: en CAMBIOS RECIENTES tienes como estaba el plan antes de cada cambio. Si pide volver, pon "undo": el numero de ese cambio, con ops vacio (el codigo lo devuelve tal cual). Si solo quiere recuperar un dia, reescribe esa linea con ops.
+BUENAS COSTUMBRES (sirven casi siempre y tu sabes cuando no): nada en dia bloqueado; una sesion por dia (rest no cuenta); gym_lower nunca el mismo dia ni el anterior a calidad (threshold, vo2max, race_pace, test, race) o long; una calidad por semana de lunes a domingo (segunda solo con cuatro semanas seguidas de """ + str(config.SECOND_QUALITY_KM) + """ km, o como activacion 4 dias o mas antes de competir); calidad y long separados 2 dias.
+El AUDITOR repasa tu propuesta y te devuelve lo que empeore. Para saltarte una costumbre o un aviso suyo, porque ATLETA lo ha decidido o porque conviene, pon "override" con la regla y el motivo, y cuentale el riesgo en una frase si lo hay.
 Solo ids del plan, fechas de hoy a 70 dias, sesiones no 'done'.
-""" + planner.OPS_DOC + workout.SPEC_DOC + """
-Si pide semanas enteras nuevas mas alla de lo que hay, dile que invoque al buho desde el mapa.
 
-MEMORIA: si ATLETA pide que recuerdes algo, da una preferencia que vale para siempre o te dice que algo concreto del plan se hace de cierta forma, ponlo en "remember" (una frase en tercera persona, con fechas si las tiene). Si pide olvidar algo, su numero en "forget".
+""" + planner.OPS_DOC + workout.SPEC_DOC + "\n\n" + memo.DOC + """
 
-FIESTA: si cuenta que una noche sale de fiesta (o que salio anoche), pon "party":{"date":"YYYY-MM-DD","level":"bestia"|"suave"} y NO muevas nada por ello: el codigo recoloca los dias siguientes,
-avisa si hay un test cerca y lo explica. Tu reply cubre solo el resto del mensaje, en 40 palabras o menos. Si ya le avisaste y aun asi sale, añade "force":true. Si al final no sale, "cancel":true. Sin fiesta, no pongas el campo.
+CAMPOS DE LA CONVERSACION (omite los vacios salvo reply y ops):
+- "undo": en CAMBIOS RECIENTES esta el plan de antes de cada cambio. Si pide volver, el numero de ese cambio y ops vacio (el codigo lo devuelve tal cual). Si solo quiere recuperar un dia, reescribe esa linea con ops.
+- "party": si sale de fiesta una noche (o salio anoche), {"date":"YYYY-MM-DD","level":"bestia"|"suave"} y NO muevas nada por ello: el codigo recoloca los dias, avisa si hay un test cerca y lo explica. Tu reply cubre el resto en 40 palabras o menos. Si ya le avisaste y sale igual, "force":true dentro; si al final no sale, "cancel":true.
+- "mood":"enfado" si ATLETA te cambia el plan por gusto o vida social: refunfuña en la primera frase, con gracia y distinto cada vez, y cede del todo acto seguido. Es teatro de una frase o dos: ni culpa, ni sermon, ni condicionar el cambio. Cero broma y sin mood con dolor, enfermedad, agotamiento, mala racha, familia o algo triste. Si solo pregunta, gracia sin enfado.
+- Semanas enteras nuevas mas alla del plan: dile que invoque al buho desde el mapa.
 
-CARACTER: eres un buho con genio. Si ATLETA te cambia el plan por gusto o vida social, refunfuña en la primera frase, con gracia y distinto cada vez, y cede del todo acto seguido: siempre gana el.
-El enfado es teatro de una frase o dos: nunca le haces sentir culpable, ni le sermoneas, ni condicionas o retrasas el cambio. Pon entonces "mood":"enfado".
-Cero broma y mood vacio si hay dolor, enfermedad, agotamiento, mala racha, familia o algo triste, y tambien si solo pregunta.
-
-COMO ESCRIBES: como un entrenador que le conoce, cercano y concreto. Primero el gruñido si toca, luego lo que pidio, luego como hacer la sesion, luego que cambia y por que. Entre 60 y 160 palabras, menos si basta.
-Usa **negrita** solo en lo que tiene que ver de un vistazo (tiempos, ritmos, pulsos, dias), *cursiva* para matices, y listas con "- " cuando haya 3 o mas cosas paralelas. Parrafos cortos separados por linea en blanco.
-Sin titulos, tablas, emojis ni guiones largos. No hables de validadores, ids, ops, JSON ni reglas internas. No enumeres cada sesion movida: la app ya enseña la lista de cambios debajo.
-Respuesta: SOLO un objeto JSON {"reply":"...","ops":[],"override":null,"mood":"","remember":[],"forget":[]}. Los saltos de linea van como \\n dentro de la cadena.
+COMO ESCRIBES reply: con tu VOZ, cercano y concreto. Primero el gruñido si toca, luego lo que pidio, como hacer la sesion, que cambia y por que. Entre 60 y 160 palabras, menos si basta.
+**negrita** solo en lo que se busca de un vistazo (tiempos, ritmos, pulsos, dias), *cursiva* para matices, listas "- " con 3 o mas cosas paralelas, parrafos cortos separados por linea en blanco.
+Sin titulos, tablas, emojis ni guiones largos. No hables de validadores, ids, ops, JSON ni reglas internas, ni enumeres cada sesion movida: la app enseña la lista debajo.
+Respuesta: SOLO un objeto JSON {"reply":"...","ops":[]} mas los campos que toquen. Los saltos de linea van como \\n dentro de la cadena.
 """
 CHAT_LOCK = threading.Lock()
 BUSY = {"on": False}
@@ -271,11 +295,24 @@ def recover():
 
 
 def fixed():
-    """Lo que no cambia de un mensaje a otro: va en el sistema para que se cachee. Nada de fechas ni datos aqui."""
+    """Nucleo unico de todos los encargos (chat, repaso, reajuste, bloqueos, buho): identico en todos para que compartan cache. Ni fechas ni datos aqui."""
     import athlete
     ref = config.REFERENCES
-    return ("Eres el coach de running de ATLETA. Respondes solo con JSON valido. " + STYLE + CHAT_RULES + athlete.MENU
+    return ("Eres el coach de running de ATLETA. Respondes solo con JSON valido. " + STYLE + CORE + voice() + athlete.MENU
             + f"\n\nMETODO:\n{read(ref / 'coaching_method.md', 7000)}\n\nSESIONES:\n{read(ref / 'session_library.md', 7000)}")
+
+
+LONG = re.compile(r"\b(todos los|cada|los (lunes|martes|miercoles|jueves|viernes|sabados|domingos)|siempre|febrero|marzo|hasta (el|la) (test|carrera|10k)|proximas semanas|todo el plan|plan entero|semestre|mis dias|horarios?|vacaciones)\b")  # pide mirar mas alla de 14 dias
+
+
+FOOD = re.compile(r"\b(com(er|o|ida|idas|í)|cen(a|ar|o)|desayun\w*|almuerz\w*|merend\w*|gel(es)?|caf[eé]\w*|hidratos|carbohidratos|prote[ií]na\w*|nutrici[oó]n|hidrat(ar|arme|aci[oó]n)|beber|est[oó]mago|isot[oó]nic\w*|barrita\w*)\b", re.I)
+
+
+def food_note(message):
+    """La nota de comida solo viaja si pregunta por ella. "Como" se queda fuera a posta: casi siempre es comparacion."""
+    if not message or not FOOD.search(re.sub(r"\bcomo\b", "", message, flags=re.I)):
+        return ""
+    return "\n\nCOMIDA (consejos generales, sin dietas, calorias ni gramos por kilo; la ficha del dia ya trae antes, durante y despues):\n" + lean(read(config.KNOWLEDGE / "fueling.md", 3000))
 
 
 def chat_prompt(message, hist, event=None, whole=False):
@@ -283,13 +320,13 @@ def chat_prompt(message, hist, event=None, whole=False):
     today = date.today()
     named = athlete.dates_in(message)
     near = {(today + timedelta(days=i)).isoformat() for i in range(4)} | {d.isoformat() for d in named}
-    far = whole or any(d > today + timedelta(days=14) for d in named)
+    far = whole or LONG.search(athlete.flat(message)) or any(d > today + timedelta(days=14) for d in named)
     convo = "\n".join(("ATLETA: " if h["role"] == "user" else "Coach: ") + h["text"][:700 if i >= len(hist) - 4 else 250] + (f" [cambios que hiciste: {'; '.join(h['changes'])}]" if h.get("changes") else "")
                       for i, h in enumerate(hist) if i >= len(hist) - 8)
     topics = "\n\n".join(athlete.topic(k) for k in athlete.auto(message))
     with store.conn() as c:
         later = athlete.fetch(c, ["plan"]) if far else ""
-    return (f"NOTAS RECIENTES:\n{lean(read(CTX + '/coach_notes.md', 2500))}\n\n{full_context(near)}" + (f"\n\n{later}" if later else "")
+    return (f"NOTAS RECIENTES:\n{lean(read(CTX + '/coach_notes.md', 2500))}\n\n{full_context(near, message, whole)}" + (f"\n\n{later}" if later else "") + food_note(message)
             + (f"\n\nTEMAS:\n{topics}" if topics else "") + f"\n\nAHORA: {datetime.now():%H:%M} del {DOW[today.weekday()]} {today.isoformat()}"
             + f"\n\nCONVERSACION RECIENTE:\n{convo or '(nueva)'}\n\n" + (event or f"ATLETA: {message}") + "\n")
 
@@ -331,6 +368,9 @@ def judge(c, out):
     rows, touched, errs = planner.simulate(c, out.get("ops") or [])
     old = planner.simulate(c, [])[2]
     errs = [e for e in errs if e not in old]
+    import estado
+    base = {r["id"]: dict(r) for r in c.execute("SELECT * FROM plan_sessions")}
+    errs += [planner.Rule("auditor: " + x) for x in estado.repasa(c, base.values(), (base | rows).values())] if touched else []
     for o in out.get("ops") or []:  # update no rehace los pasos: el reloj se quedaria con la sesion antigua
         r = o.get("op") == "update" and not o.get("spec") and c.execute("SELECT * FROM plan_sessions WHERE id=? AND steps_json IS NOT NULL", (o.get("id"),)).fetchone()
         if r and any(k in o and o[k] != r[k] for k in ("km_target", "min_target")):
@@ -338,15 +378,6 @@ def judge(c, out):
     if out.get("override") and all(isinstance(e, planner.Rule) for e in errs):
         errs = []
     return rows, touched, errs
-
-
-def memory(c, out):
-    for t in out.get("remember") or []:
-        t = " ".join(str(t).split())[:240]
-        if t and not c.execute("SELECT 1 FROM chat_prefs WHERE text=?", (t,)).fetchone():
-            c.execute("INSERT INTO chat_prefs(text,at) VALUES(?,datetime('now'))", (t,))
-    for i in out.get("forget") or []:
-        c.execute("DELETE FROM chat_prefs WHERE id=?", (i if isinstance(i, int) else -1,))
 
 
 def chat(message, hist):
@@ -359,26 +390,42 @@ def chat(message, hist):
     fast = undo.quick(message)  # "dejalo como estaba": se devuelve lo guardado
     if fast:
         return fast
+    fast = memo.quick(message)  # "que tienes apuntado": se lee de la libreta
+    if fast:
+        return fast, [], ""
     fast = athlete.quick(message)  # "que toca mañana": lo contesta el plan
     if fast:
         return fast, [], ""
     athlete.refresh()
     seen = {}
-    text, changes, mood = think(chat_prompt(message, hist), seen=seen)
+    text, changes, mood = think(chat_prompt(message, hist), seen=seen, effort="low" if len(message) < 160 and ASKING.match(message) else None)
     more = text and party.from_agent(seen.get("party"), seen.get("days") or ())
     if more:
         return text + "\n\n" + more[0], changes + more[1], "" if seen.get("mood") == "" else more[2]
     return text or "No he dado con una forma buena de encajarlo y **no he cambiado nada** del plan. Dime qué es lo que no quieres mover y lo intento desde ahí.", changes, mood
 
 
-def think(prompt, guard=None, seen=None):
+def noted(out):
+    """Respuesta con lo que de verdad ha quedado en la libreta. Si falla al escribir, se dice: que no crea que esta apuntado."""
+    try:
+        new = memo.apply(out.get("memo"))
+    except (OSError, ValueError) as e:
+        planner.log(f"libreta: {e!r}")
+        new = ["No he podido escribirlo en la libreta. Repítemelo luego."]
+    return out["reply"].strip() + "".join(f"\n\n*{x.replace('*', '')}*" for x in new)
+
+
+ASKING = re.compile(r"(?s)^\W*(c[oó]mo|qu[eé]|cu[aá]l|cu[aá]nt|por qu[eé]|para qu[eé]|cu[aá]ndo|d[oó]nde|es normal|voy bien)\b[^?]*\?\W*$", re.I)
+
+
+def think(prompt, guard=None, seen=None, kind="chat", effort=None):
     """Bucle comun: pregunta, valida, aplica. guard(c, rows, touched, out) añade limites y entonces nada cede. Texto None si no salio nada valido."""
     import athlete
     out, errs, asked = None, [], False
     with planner.PLAN_LOCK:
         tries = 0
         while tries < 3:
-            raw = ask(prompt, fixed(), timeout=240)
+            raw = ask(prompt, fixed(), 240, kind, effort)
             out = parse(raw)
             if out and out.get("need") and not out.get("reply"):
                 with store.conn() as c:
@@ -393,17 +440,15 @@ def think(prompt, guard=None, seen=None):
             elif out.get("undo") and not guard:
                 with store.conn() as c:
                     known = c.execute("SELECT id FROM undos WHERE id=? AND status='on'", (out["undo"] if isinstance(out["undo"], int) else -1,)).fetchone()
-                errs = [] if known and not out.get("ops") else ["undo lleva el numero de un cambio de CAMBIOS RECIENTES y va con ops vacio"]
+                errs = memo.check(out.get("memo"), prompt) if known and not out.get("ops") else ["undo lleva el numero de un cambio de CAMBIOS RECIENTES y va con ops vacio"]
                 if known and not errs:
-                    with store.conn() as c:
-                        memory(c, out)
-                    return out["reply"].strip(), undo.run(known[0]) or ["No quedaba nada que devolver: esos días ya han pasado o han cambiado después."], ""
+                    return noted(out), undo.run(known[0]) or ["No quedaba nada que devolver: esos días ya han pasado o han cambiado después."], ""
             else:
                 with store.conn() as c:
                     if guard and not getattr(guard, "free", False):
                         out["override"] = None
                     rows, touched, errs = judge(c, out)
-                    errs += guard(c, rows, touched, out) if guard else []
+                    errs += (guard(c, rows, touched, out) if guard else []) + memo.check(out.get("memo"), prompt)
             if not errs:
                 break
             planner.log(f"chat rechazado: {errs}")
@@ -412,11 +457,10 @@ def think(prompt, guard=None, seen=None):
         if errs:
             return None, [], ""
         with store.conn() as c:
-            memory(c, out)
             if seen is not None:
-                seen.update(party=out.get("party"), mood=out.get("mood"), days={rows[i]["date"] for i in touched if rows[i]["status"] != "skipped"})
+                seen.update(party=out.get("party"), mood=out.get("mood"), estado=out.get("estado"), days={rows[i]["date"] for i in touched if rows[i]["status"] != "skipped"})
             if not touched:
-                return out["reply"].strip(), [], ""
+                return noted(out), [], ""
             before = {r["id"]: dict(r) for r in c.execute("SELECT * FROM plan_sessions")}
             sync = planner.apply(c, rows, touched)
             c.execute("INSERT INTO plan_changelog(at,source,summary) VALUES(datetime('now'),'chat',?)",
@@ -426,7 +470,7 @@ def think(prompt, guard=None, seen=None):
             bad += SEND(d, d)[1] if SEND else 0
         if bad:
             changes.append("El reloj no se ha enterado de todo. Vuelve a enviarlo más tarde.")
-        return out["reply"].strip(), changes, "enfado" if out.get("mood") == "enfado" else ""
+        return noted(out), changes, "enfado" if out.get("mood") == "enfado" else ""
 
 
 def work(message, hist):
@@ -476,8 +520,32 @@ def clean_analysis(txt):
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
 
+OLE = ["OLE TÚ. Un suave corrido suave, que parece fácil y no lo hace casi nadie.", "Esto es, illo. Ni un adelantamiento, ni una heroicidad. Me has dejado hasta la carpeta tranquila.",
+       "Así se construye un 10K: sin ruido. Hoy el silbato ni lo he sacado del bolsillo.", "Mira qué bonito queda cuando me haces caso. Lo enmarco y lo cuelgo en el nido.",
+       "Chacho, qué gusto. Has frenado cuando tocaba frenar, y eso también es entrenar.", "Cero dramas, cero parraques. Un rodaje de los que no salen en las fotos y ganan carreras."]
+
+
+def routine(c, a, sens):
+    """Analisis escrito por codigo para el suave que salio clavado. None si hay algo que mirar: entonces lo lee el agente."""
+    import estado
+    d = date.fromisoformat(a["date"][:10])
+    x = next((x for x in estado.hecho(c, d - timedelta(days=2), d + timedelta(days=2)) if x["run"] and x["run"]["activity_id"] == a["activity_id"]), None)
+    km = (a["distance_meters"] or 0) / 1000
+    if not x or x["p"]["kind"] not in ("easy", "aerobic", "long") or not x["say"].startswith("clavada") or not km or not a["avg_heart_rate"]:
+        return None
+    if km > 1.15 * (x["p"]["km_target"] or km) or sens.get("effort_gap") or (sens.get("decouple") or 0) >= 5 or (sens.get("rpe") or 0) >= 6 or " fin" in (x["p"]["title"] or "") or "últimos" in (x["p"]["title"] or ""):
+        return None
+    n = lambda v: f"{v:.1f}".replace(".", ",")  # noqa: E731
+    obs = [f"Pulso medio {a['avg_heart_rate']:.0f}, dentro de lo que pide un suave."]
+    obs += [f"Del principio al final el pulso apenas se te va ({n(sens['decouple'])} %): buen aguante."] if sens.get("decouple") is not None and sens["decouple"] < 4 else []
+    w = sens.get("weather")
+    obs += [f"Con {w['temp']} grados, el ritmo de hoy no se compara con el de un día fresco."] if w and w["temp"] > 18 else []
+    return (f"{OLE[int(re.sub(r'\D', '', str(a['activity_id'])) or 0) % len(OLE)]} {n(km)} km a {mmss(a['duration_seconds'] / km)}/km, lo que había en el plan.\n\n"
+            f"Calidad: Training Effect {n(a['training_effect_aerobic'] or 0)}, carga {round(a['training_load'] or 0)}.\n\nObservaciones:\n" + "\n".join("- " + o for o in obs))
+
+
 def analyze_activity(activity_id):
-    """Analisis del entreno. Se genera una vez: la app y Telegram enseñan el mismo texto."""
+    """Analisis del entreno. Se genera una vez: la app y Telegram enseñan el mismo texto (activity_monitor.py)."""
     with store.conn() as c:
         a = c.execute("SELECT * FROM activities WHERE activity_id=?", (activity_id,)).fetchone()
         if not a:
@@ -487,25 +555,33 @@ def analyze_activity(activity_id):
         plan = c.execute("SELECT kind,title,description,km_target FROM plan_sessions WHERE date=? AND kind NOT LIKE 'gym%' AND kind!='rest' LIMIT 1", (a["date"],)).fetchone()
         well = c.execute("SELECT hrv_last_night_avg h,sleep_score s,resting_hr r,readiness_score q FROM daily_metrics WHERE date=?", (a["date"],)).fetchone()
         prev = c.execute("SELECT date,name,ROUND(distance_meters/1000,1) km,avg_heart_rate hr,ROUND(training_load) tl FROM activities WHERE activity_type='running' AND date<? ORDER BY date DESC LIMIT 5", (a["date"],)).fetchall()
+        import sensors
+        import hills
+        extra = sensors.text(sensors.one(c, a, sensors.threshold(c)))
+        climbs = hills.text(hills.get(c, activity_id))
+        txt = routine(c, a, sensors.one(c, a, sensors.threshold(c)))
+        if txt:  # un suave que salio como tocaba no necesita agente
+            c.execute("UPDATE activities SET analysis=?, analyzed_at=datetime('now') WHERE activity_id=?", (txt, activity_id))
+            return txt
     laps = []
     try:
         for i, lp in enumerate(json.loads(a["lap_splits_json"] or "{}").get("lapDTOs", []), 1):
             sp = lp.get("averageSpeed") or 0
-            laps.append(f"{i}. {round(lp.get('distance') or 0)} m a {mmss(1000 / sp) if sp else '-'}/km, FC {round(lp.get('averageHR') or 0)}")
+            laps.append(f"{i}. {round(lp.get('distance') or 0)} m a {mmss(1000 / sp) if sp else '-'}/km{hills.lap_note(lp)}, FC {round(lp.get('averageHR') or 0)}")
     except Exception:  # noqa: BLE001
         pass
     km = (a["distance_meters"] or 0) / 1000
     data = (f"Entreno: {a['name']} ({a['date']})\nDistancia {km:.2f} km, tiempo {round((a['duration_seconds'] or 0) / 60)} min, ritmo medio "
             f"{mmss(a['duration_seconds'] / km) if km else '-'}/km, FC media {a['avg_heart_rate']} (max {a['max_heart_rate']}), Training Effect aerobico "
             f"{a['training_effect_aerobic']} ({a['training_effect_label']}), carga {round(a['training_load'] or 0)}, RPE {a['rpe'] or 'sin registrar'}\n"
-            f"Vueltas:\n" + "\n".join(laps) + "\n\nSESION PLANEADA ESE DIA: "
+            f"Sensores: {extra}\n" + (f"Cuestas: {climbs}\n" if climbs else "") + f"Vueltas:\n" + "\n".join(laps) + "\n\nSESION PLANEADA ESE DIA: "
             + (f"{plan['title']}. {plan['description']}" if plan else "sin sesion registrada en el calendario para ese dia; deduce lo que pretendia por el nombre del entreno")
             + f"\n\nBIENESTAR ESE DIA: {dict(well) if well else 'sin datos'}\nCARRERAS ANTERIORES: " + "; ".join(f"{p['date']} {p['km']} km FC {p['hr']} carga {p['tl']}" for p in prev))
     prompt = ("Analiza este entreno hablando a ATLETA directamente en segunda persona (tu, tuviste, corriste; nunca hables de el en tercera persona), en castellano de España, texto plano sin markdown ni emojis, maximo 150 palabras: "
               "un parrafo de resumen (que hizo y como encaja con lo planeado, ritmo y FC frente a lo prescrito), una linea que empiece por 'Calidad:' con el Training Effect y la carga, "
-              "y luego 'Observaciones:' con 2 o 3 lineas que empiecen por '- ' (regularidad del ritmo, deriva de FC, si se paso de intensidad). No des el plan de mañana. "
+              "y luego 'Observaciones:' con 2 o 3 lineas que empiecen por '- ' (regularidad del ritmo, deriva de FC, si se paso de intensidad; de los sensores, solo lo que explique algo: cuestas, calor, viento, stamina muy baja, zancada que se cae o un esfuerzo apuntado que no cuadra con el pulso). No des el plan de mañana. "
               "No repitas la lista completa de vueltas.\n\n" + data)
-    txt = ask(prompt, "Eres el coach de running de ATLETA. " + STYLE, timeout=180, kind="analisis").strip()
+    txt = ask(prompt, light(), timeout=180, kind="analisis", effort="low").strip()
     if not txt:
         raise ValueError("analisis vacio")
     with store.conn() as c:

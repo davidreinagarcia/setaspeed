@@ -19,7 +19,7 @@ const HUE = s => s.kind === "boss" ? "#C79BFF" : s.kind === "fort" ? "#FF9A4D" :
 const t = (s, font, weight, o = {}) => Text(String(s), { font, weight, color: PAPER, lineLimit: 1, ...o });
 // Toda la escena se toca: una lamina invisible, 10 pt por dentro del borde, que abre el dia en la app
 const open = (s, w, h, ...kids) => ZStack({ align: "topLeading", width: w, height: h }, kids, Link(WEB + (s.date ? "?dia=" + s.date : ""), Rectangle({ fill: "#FFFFFF02", width: w - 20, height: h - 20, label: "Abrir " + s.title }), { offset: { x: 10, y: 10 } }));
-// La API monta la escena entera (decorado, Boletus y personaje) a 3x: 1 imagen por escena y 1 por miniatura, 8 en total como mucho
+// La API monta la escena entera (decorado, Boletus y personaje) a 3x: 1 imagen por escena y 1 por tira de dias, 8 en total como mucho, contando las horas de timeline()
 const PIC = "https://reino.example.com/widget/plan.json?img=";
 const picture = (s, size, W, H, late) => s.scene && s.me ? Image(PIC + [size, s.scene, s.me, s.sprite, late ? 1 : 0].join("."), { mode: "fill", media: true, width: W, height: H, label: "Boletus y " + s.name }) : null;
 const energy = (s, w) => HStack({ spacing: 2, width: w, height: 8 }, Array.from({ length: 10 }, (_, i) => Rectangle({ fill: i < s.level ? HUE(s) : "#FFFFFF40", height: 8, maxWidth: "infinity" })));
@@ -30,8 +30,12 @@ const wonSign = (s, when) => HStack({ spacing: 6, padding: { horizontal: 8, vert
 const scene = (s, W, H, size, late, when, bar) => ZStack({ align: "topLeading", width: W, height: H, background: NIGHT }, picture(s, size, W, H, late),
   ZStack({ align: "topLeading", padding: { top: 14, leading: 12 } }, s.medals ? wonSign(s, when) : sign(s, when, bar)));
 const words = (s, o) => VStack({ align: "leading", spacing: 7, padding: { horizontal: 20, bottom: 14 }, maxWidth: "infinity", frameAlign: "leading", background: NIGHT, ...o }, t(s.title, 17, "bold", LEFT), t(s.medals ? s.sub : s.says && !s.detail ? s.says : [["boss", "fort"].includes(s.kind) ? "Contra " + s.name : s.date && s.name !== s.title ? "Con " + s.name : "", s.detail.replace(/^a (?=\d)/, "")].filter(Boolean).join(" · ") || "Boletus ronca, no molestar", 15, "regular", { color: SOFT, ...LEFT }));
-const coming = (list, w) => HStack({ spacing: 6, padding: { horizontal: 16 } }, list.map(s => Link(WEB + "?dia=" + s.date, VStack({ spacing: 4, width: w, padding: { vertical: 6 }, background: "#33285C", border: { color: HUE(s), width: 2 } },
-  t(sayDay(s.d, ES, { weekday: "short" }), 13, "semibold"), ZStack({ align: "bottom", width: 36, height: 36 }, s.sprite ? Image(PIC + "mini." + (s.gig ? "f_mate" : s.sprite), { mode: "fit", media: true, width: 36, height: 36, label: s.title }) : null), t(s.level || "–", 15, "bold", { color: HUE(s), label: s.level ? "Nivel " + s.level : s.party ? "Fiesta" : "Descanso" })))));
+// Los personajes van juntos en una sola imagen (tira): el iPhone baja 8 por carga y de una en una se quedaban dias en gris
+const coming = (list, w) => { const all = w * list.length + 6 * (list.length - 1), row = kids => HStack({ spacing: 6, width: all, height: 90 }, kids); return !list.length ? null : ZStack({ align: "topLeading", height: 90, padding: { horizontal: 16 } },
+  row(list.map(() => Rectangle({ fill: "#33285C", width: w, height: 90 }))),
+  Image(PIC + ["tira", Math.round(all), ...list.map(s => s.gig ? "f_mate" : s.sprite)].join("."), { mode: "fill", media: true, width: all, height: 36, offset: { x: 0, y: 27 }, label: "Personajes de los próximos días" }),
+  row(list.map(s => Link(WEB + "?dia=" + s.date, VStack({ spacing: 0, width: w, height: 90, padding: { vertical: 7 }, background: "#FFFFFF02", border: { color: HUE(s), width: 2 } },
+    t(sayDay(s.d, ES, { weekday: "short" }), 13, "semibold", { height: 18 }), Spacer({ minLength: 0 }), t(s.level || "–", 15, "bold", { color: HUE(s), height: 19, label: s.level ? "Nivel " + s.level : s.party ? "Fiesta" : "Descanso" })))))); };
 
 widget = {
   layout: 2,

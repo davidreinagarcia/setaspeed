@@ -1,0 +1,9 @@
+{
+ "rapido": ["¡QUÉ HACES, MANÍN!", "¡ILLO, QUE VUELAS!", "¿SUAVE, DICES?", "¡FRENA, CHACHO!", "¿TE PERSIGUEN?", "¡QUE NO HAY BUS!"],
+ "rapido_otra_vez": ["¡OTRA VEZ, MANÍN!", "¿HABLO SOLO O QUÉ?", "ME VOY A MI NIDO", "¡QUÉ PARRAQUE!"],
+ "lento": ["¡TE PESA EL CULO!", "¡DAAALE, MANÍN!", "¿VAS DE PASEO?", "¡VENGA, ESE GARBO!", "¡QUE ME DUERMO!"],
+ "clavada": ["¡OLE TÚ!", "¡QUÉ ARTE, ILLO!", "¡ESO LO ENMARCO!", "¡TOMA CASTAÑA!"],
+ "obedece": ["ASÍ ME GUSTA", "¡ME HA HECHO CASO!", "¡ME EMOCIONO, EH!"],
+ "ultima": ["¡LA ÚLTIMA, ILLO!", "¡VACÍA EL SACO!"],
+ "ganado": ["¡K.O., MANÍN!", "¡LLORO, EH, LLORO!", "¡ESE ES MI NIÑO!"]
+}

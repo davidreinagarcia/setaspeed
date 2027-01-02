@@ -11,6 +11,7 @@ store.DB = os.path.join(tempfile.mkdtemp(), "u.db")
 store.init()
 import athlete  # noqa: E402
 import coach  # noqa: E402
+import memo  # noqa: E402
 import party  # noqa: E402
 import planner  # noqa: E402
 import undo  # noqa: E402
@@ -18,6 +19,7 @@ import undo  # noqa: E402
 coach.init()
 party.init()
 D = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+memo.ROOT = memo.Path(tempfile.mkdtemp())
 
 
 class T(unittest.TestCase):
@@ -29,7 +31,7 @@ class T(unittest.TestCase):
         coach.chat_prompt = lambda m, h, event=None, whole=False: m
         athlete.refresh = lambda: None
         with store.conn() as c:
-            c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(date,activity_type)")
+            c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(activity_id,name,date,activity_type,duration_seconds,distance_meters,avg_heart_rate,max_heart_rate,training_load,lap_splits_json,training_effect_label,raw_json,analysis,analyzed_at)")
             c.execute("DROP TABLE IF EXISTS daily_metrics"); c.execute("CREATE TABLE daily_metrics(date,hrv_last_night_avg,sleep_score,resting_hr,readiness_score,sleep_duration_s)")
             for t in ("plan_sessions", "undos", "parties", "chat_prefs"):
                 c.execute(f"DELETE FROM {t}")
@@ -38,7 +40,7 @@ class T(unittest.TestCase):
 
     def chat(self, msg, *answers):
         it = iter(answers)
-        coach.ask = lambda p, s, timeout=0: self.asked.append(p) or json.dumps(next(it))
+        coach.ask = lambda p, s, *a: self.asked.append(p) or json.dumps(next(it))
         return coach.chat(msg, [])
 
     def rows(self):

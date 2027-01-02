@@ -28,6 +28,7 @@ command = []                        # solo con preset="custom": recibe las instr
 host = "127.0.0.1"                  # 0.0.0.0 para entrar desde el movil (pon password)
 port = 5010
 password = ""                       # usuario: cualquiera. Obligatoria si host no es local
+watch_key = ""                      # clave larga para que la cara del reloj mande la nota de sueño al despertar (opcional)
 public_url = ""                     # la URL con la que entras, p. ej. https://setaspeed.midominio.com
 
 [schedule]

@@ -22,6 +22,11 @@ Requisitos: Python 3.11+, un CLI de agente con sesión iniciada (`claude` o `cod
 |---|---|
 | Cómo piensa y habla el coach | `server/coach.py` (reglas del chat), `skills/running-coach/references/` |
 | Ficha que ve el coach | `server/athlete.py` |
+| Fase, veredicto semanal y auditor del plan | `server/estado.py` |
+| Zonas de pulso y ritmo | `server/zonas.py` |
+| Memoria del coach (`data/notes/memoria/`) | `server/memo.py` |
+| Forma, sensores, cuestas, comida | `server/pmc.py`, `sensors.py`, `hills.py`, `comida.py` |
+| Voz del búho | `skills/running-coach/references/owl_voice.md` |
 | Formato de sesión y ritmos válidos | `server/workout.py` |
 | Reglas del plan | `server/planner.py` |
 | Iniciativa, excesos, fiestas, semanas nuevas | `server/lead.py`, `overload.py`, `party.py`, `generator.py` |

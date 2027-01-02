@@ -1,6 +1,7 @@
 """Boton "Invocar al buho": el coach redacta 1 o 2 semanas en fichas (workout.py), se validan y quedan en borrador.
 Nada toca el plan ni el reloj hasta que ATLETA acepta."""
 import json
+import re
 import threading
 from datetime import date, datetime, timedelta
 
@@ -24,22 +25,15 @@ CREATE TABLE IF NOT EXISTS comic_notes (week TEXT PRIMARY KEY, note TEXT NOT NUL
 DOW = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 START_LOCK = threading.Lock()
 
-RULES = """Eres el coach de running de ATLETA (""" + config.goal_line() + """). Escribe su entreno, dia a dia, para las fechas pedidas.
-Parte de lo que ha hecho de verdad estas semanas, de como esta recuperando y de la base de conocimiento de abajo. Si habia un plan previo en esas fechas, mejoralo solo donde los datos lo pidan.
-
-REGLAS DURAS (si las incumples se rechaza):
-1. EXACTAMENTE una entrada por cada fecha de DIAS A ESCRIBIR, y ninguna otra. Las FIJAS no se tocan ni se repiten.
-2. Dias bloqueados: kind rest.
-3. Una calidad (threshold, vo2max, race_pace, test, race) por semana de lunes a domingo; una segunda solo si TOPES la permite, o como activacion 4 dias o mas antes de un test o carrera. Calidad y long separados al menos 2 dias.
-4. gym_lower nunca el mismo dia ni el anterior a calidad o long.
-5. Al menos un descanso por semana.
-6. La tirada mas larga no pasa de LIMITE TIRADA. Los km de cada semana no pasan de LIMITE SEMANA.
-7. Tras un vuelo largo, ninguna calidad en 3 dias.
-8. Si CARRERA SIMULADA dice que toca, incluyela segun el metodo (es la calidad de esa semana) y cuentasela en el summary. Si no la pones, di por que en el summary. Si no toca, no la pongas.
-"""
-OUT = """
-Responde SOLO con JSON: {"summary":"3 frases como maximo, hablando a ATLETA de tu, castellano de España, sin guiones largos: que buscan estas semanas y que vigilar",
-"days":{"YYYY-MM-DD":"suave 9 +6r | nota"}}"""
+RULES = """ENCARGO: SEMANAS NUEVAS. Escribe su entreno dia a dia para DIAS A ESCRIBIR, a partir de lo que ha hecho de verdad, de como recupera y de tu metodo. Si ya habia plan en esas fechas, mejoralo solo donde los datos lo pidan.
+Aqui las BUENAS COSTUMBRES son obligatorias y no hay override: si las incumples se rechaza. Ademas:
+1. EXACTAMENTE una entrada por cada fecha de DIAS A ESCRIBIR y ninguna otra. Las FIJAS no se tocan ni se repiten. Dias bloqueados: descanso.
+2. Al menos un descanso por semana.
+3. La tirada no pasa de LIMITE TIRADA ni los km de cada semana de LIMITE SEMANA.
+4. Tras un vuelo largo, ninguna calidad en 3 dias.
+5. Si CARRERA SIMULADA dice que toca, incluyela segun el metodo (es la calidad de esa semana) y cuentasela en el summary; si no la pones, di por que. Si no toca, no la pongas.
+Las notas de cada sesion, neutras. No pidas mas datos.
+Responde SOLO con JSON: {"summary":"3 frases como maximo, a ATLETA de tu y con tu VOZ: que buscan estas semanas y que vigilar, en texto plano","days":{"YYYY-MM-DD":"suave 9 +6r | nota"}}"""
 
 
 def init():
@@ -67,16 +61,13 @@ def default_start(c):
 
 
 def limits(c, start):
-    """Tope de tirada y de semana, con lo corrido en los 30 dias previos y lo ya planeado hasta entonces."""
-    a, t = (start - timedelta(days=30)).isoformat(), date.today().isoformat()
-    runs = [(r[0], r[1]) for r in c.execute("SELECT date,distance_meters/1000.0 FROM activities WHERE activity_type='running' AND date>=? AND date<?", (a, start.isoformat()))]
-    runs += [(r[0], r[1]) for r in c.execute("SELECT date,km_target FROM plan_sessions WHERE km_target IS NOT NULL AND status!='skipped' AND kind NOT LIKE 'gym%' AND date>=? AND date>=? AND date<?", (t, a, start.isoformat()))
-             if r[0] > t or not any(x[0] == t for x in runs)]
-    weeks = {}
-    for d, km in runs:
-        k = monday(date.fromisoformat(d))
-        weeks[k] = weeks.get(k, 0) + km
-    return round(max(max((k for _, k in runs), default=0) * 1.1, 8), 1), round(max(max(weeks.values(), default=0) * 1.15, 25))
+    """Tope de tirada y de semana: lo que de verdad encadena, un 8 % mas por semana que falte, y la mayor de 30 dias."""
+    import estado
+    big = [r[0] for r in c.execute("SELECT km_target FROM plan_sessions WHERE km_target IS NOT NULL AND status!='skipped' AND kind NOT LIKE 'gym%' AND kind NOT IN ('test','race') AND date>=? AND date>=? AND date<?",
+                                   (date.today().isoformat(), (start - timedelta(days=30)).isoformat(), start.isoformat()))]
+    past = [r["km"] for r in estado.runs(c, start - timedelta(days=30), min(start, date.today()))]
+    b, n = estado.base(c), max((start - date.today()).days // 7, 0)
+    return round(max(max(big + past, default=0) * 1.1, 8), 1), round(max(min(1.15 * b, b + 6) * (1 + 0.08 * n), 20))
 
 
 def check(c, start, end, days):
@@ -136,9 +127,10 @@ def check(c, start, end, days):
     return ops, items, errs
 
 
-def fixed():
-    know = "\n\n".join(f"## {p.stem}\n{coach.read(p, 7000)}" for p in [SKILL / "coaching_method.md", SKILL / "session_library.md", *(KNOW / f"{n}.md" for n in ("load_and_injury", "periodization_and_monitoring", "taper_travel_alcohol", "strength_without_gym"))])
-    return f"{RULES}\n{workout.SPEC_DOC}\n{OUT}\n\nBASE DE CONOCIMIENTO:\n{know}"
+def know():
+    """Lo que solo hace falta para escribir semanas, sin enlaces: va con el encargo para no romper la cache comun."""
+    txt = "\n".join(coach.lean(coach.read(KNOW / f"{n}.md", 7000)) for n in ("load_and_injury", "periodization_and_monitoring", "strength_without_gym"))
+    return re.sub(r" ?https?://\S+", "", txt)
 
 
 def prompt_for(c, start, end, note):
@@ -149,7 +141,7 @@ def prompt_for(c, start, end, note):
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     return ("DIAS A ESCRIBIR: " + ", ".join(f"{d.isoformat()} ({DOW[d.weekday()]})" for d in days if d.isoformat() not in fd)
             + "\nFIJAS: " + ("; ".join(f"{r['date']} {r['title']}" for r in fixed) or "ninguna") + f"\nLIMITE TIRADA: {lng} km\nLIMITE SEMANA: {wkm} km\nCARRERA SIMULADA: {athlete.sim_line(c, start, end)}\n"
-            + (f"PETICION DE ATLETA: {note}\n" if note else "") + f"\nNOTAS DEL COACH:\n{coach.lean(coach.read(coach.CTX + '/coach_notes.md'))}\n\n{coach.full_context()}\n\nPLAN ACTUAL DE ESAS FECHAS:\n" + "\n".join(athlete.plan_lines(c, start, end, True)))
+            + (f"PETICION DE ATLETA: {note}\n" if note else "") + f"\nNOTAS DEL COACH:\n{coach.lean(coach.read(coach.CTX + '/coach_notes.md'))}\n\n{coach.full_context(message=note or '', whole=True)}\n\nPLAN ACTUAL DE ESAS FECHAS:\n" + "\n".join(athlete.plan_lines(c, start, end, True)) + f"\n\nBASE DE CONOCIMIENTO:\n{know()}\n\n{RULES}")
 
 
 def work(did):
@@ -161,7 +153,7 @@ def work(did):
             prompt = prompt_for(c, a, b, d["note"])
         errs = []
         for _ in range(3):
-            out = planner.ask_agent(prompt, fixed(), "buho")
+            out = planner.ask_agent(prompt, coach.fixed(), "buho")
             with store.conn() as c:
                 _, items, errs = check(c, a, b, out.get("days"))
             if not errs:
@@ -185,7 +177,7 @@ def view(r):
     items = json.loads(d.pop("items_json") or "[]")
     for i in items:
         i["level"] = reino.difficulty(i["kind"], i["min_target"], i["steps"])
-        i["tier"] = reino.tier(i["level"])
+        i["tier"] = reino.tier(i["level"] or 0, i["kind"])
         i.pop("spec", None)
     return d | {"items": items}
 

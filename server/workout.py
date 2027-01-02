@@ -16,18 +16,19 @@ _P = round(config.PACE_10K)
 PACE_OK = {k: (_P + a, _P + b) for k, (a, b) in {"threshold": (-15, 40), "vo2max": (-40, 15), "race_pace": (-25, 15), "test": (-45, 20), "race": (-45, 40), "long": (-15, 110)}.items()}
 
 SPEC_DOC = """SESION (campo "spec"): UNA linea de texto. De ella salen solos titulo, grafica, explicacion por tramos, minutos y reloj: no los escribas.
-suave 9 +6r | nota              rodaje de 9 km con 6 rectas de 20 s (opcionales). Tambien aerobico y tirada
-tirada 14 fin4@4:10-4:20        los ultimos 4 km a ese ritmo
+suave 9 +6r | nota   6 rectas de 20 s al final (o +6c, 6 cuestas de 10 s). Tambien aerobico y tirada
+tirada 14 fin4@4:10-4:20   los ultimos 4 km a ese ritmo
 umbral 5x1km@4:05-4:10 r90 fc178   series con 90 s de trote; fc es el tope de pulso, opcional. Tambien vo2 y ritmo10k
-umbral 20min@4:05-4:12          continuo
+umbral 20min@4:05-4:12   continuo
 ritmo10k 3x2km@3:48-3:54 r90 + 4x400m@3:35-3:42 r60 b180   2 o 3 bloques, 180 s entre ellos
-cuestas 8x90s r150              por esfuerzo, sin ritmo
+cuestas 8x90s r150   por esfuerzo, sin ritmo
 test 5 · carrera 10 · simulada 5   a tope, en km. simulada (5, 8 o 10): solo cuando lo diga CARRERA SIMULADA
 torso 45: Press banca 3x8, Remo 3x10, Plancha 3x40 s   fuerza, minutos y de 3 a 10 ejercicios. Tambien pierna y core
+bonus suave 5   opcional: delante de un suave, torso, pierna o core. Si no la hace, no pasa nada
 descanso
 Ritmos rapido-lento por km, 15 s de margen como mucho. Calentar 15 min y soltar 10 ya van incluidos en las series.
 Trabajo duro total: umbral hasta 45 min, vo2 y cuestas 28, ritmo10k 40.
-Nota tras "|": opcional, una frase con lo que la grafica no dice (sensacion, por que, que vigilar), en castellano con tildes y sin guiones largos."""
+Nota tras "|": opcional, una frase con lo que la grafica no dice, en castellano con tildes y sin guiones largos."""
 
 
 def sec(p):
@@ -78,11 +79,18 @@ def _f(x):
 def parse(line):
     """La linea del coach -> ficha. Lo que no se entiende es un error: nunca se ignora."""
     head, _, note = str(line).partition("|")
+    free = re.match(r"\s*bonus:?\s+", head, re.I)
+    if free:
+        head = head[free.end():]
     word, _, rest = head.strip().partition(" ")
     word = word.lower().rstrip(":").translate(str.maketrans("áéíóú", "aeiou"))
     if word not in WORDS:
         raise ValueError(f"no empieza por un tipo conocido: {str(line)[:60]!r}")
     spec, rest = {"kind": WORDS[word], "note": note.strip()}, rest.strip()
+    if free:
+        if spec["kind"] in QUALITY | {"rest", "long"}:
+            raise ValueError("bonus solo vale con suave, aerobico o fuerza: lo importante no es opcional")
+        spec["bonus"] = True
 
     def full(rx, s, how):
         m = re.fullmatch(rx, s.strip(), re.I)
@@ -97,8 +105,8 @@ def parse(line):
     elif word in ("test", "carrera", "simulada"):
         spec |= {"km": _f(full(N + r"\s*(?:km|k)?", rest, "los km")[1])} | ({"sim": True} if word == "simulada" else {})
     elif spec["kind"] in ("easy", "aerobic", "long"):
-        m = full(N + rf"\s*(?:km)?(?:\s*\+\s*(\d+)\s*r(?:ectas)?)?(?:\s*fin\s*{N}\s*(?:km)?\s*@\s*{MM}\s*-\s*{MM})?", rest, "km, y si acaso +6r o fin4@4:10-4:20")
-        spec |= {"km": _f(m[1])} | ({"strides": int(m[2])} if m[2] else {}) | ({"finish": {"km": _f(m[3]), "pace": [m[4], m[5]]}} if m[3] else {})
+        m = full(N + rf"\s*(?:km)?(?:\s*\+\s*(\d+)\s*(r(?:ectas)?|c(?:uestas)?))?(?:\s*fin\s*{N}\s*(?:km)?\s*@\s*{MM}\s*-\s*{MM})?", rest, "km, y si acaso +6r, +6c o fin4@4:10-4:20")
+        spec |= {"km": _f(m[1])} | ({"strides" if m[3][0].lower() == "r" else "climbs": int(m[2])} if m[2] else {}) | ({"finish": {"km": _f(m[4]), "pace": [m[5], m[6]]}} if m[4] else {})
     else:
         for key, rx in (("hr_cap", r"\s+fc\s*(\d+)\b"), ("set_rest_s", r"\s+b\s*(\d+)\s*s?\b")):
             if m := re.search(rx, rest, re.I):
@@ -117,6 +125,14 @@ def parse(line):
 
 
 def build(spec):
+    """La sesion de _build, con su etiqueta si es opcional."""
+    if isinstance(spec, str):
+        spec = parse(spec)
+    row = _build(spec)
+    return row | {"title": "Bonus: " + row["title"]} if spec.get("bonus") else row
+
+
+def _build(spec):
     """Linea (o ficha ya leida) -> fila de plan_sessions (sin fecha). Lanza ValueError con un motivo que el agente pueda corregir."""
     if isinstance(spec, str):
         spec = parse(spec)
@@ -134,8 +150,9 @@ def build(spec):
         return row | {"title": t, "min_target": round(_num(spec.get("min"), 15, 90, "min")), "description": f"{t.split(': ')[-1].capitalize()}: {', '.join(ex)}." + (f" {note}" if note else "")}
     if k in ("easy", "aerobic", "long"):
         km, n, fin = _num(spec.get("km"), 3, 24, "km"), int(_num(spec.get("strides") or 0, 0, 10, "strides")), spec.get("finish")
-        if fin and n:
-            raise ValueError("elige finish o strides, no los dos")
+        up = int(_num(spec.get("climbs") or 0, 0, 10, "climbs"))
+        if bool(fin) + bool(n) + bool(up) > 1:
+            raise ValueError("elige final rápido, rectas o cuestas cortas, solo una cosa")
         mins, title = km * EASY_S_KM / 60, f"{NAME[k]} {_g(km)} km"
         if fin:
             f, (a, b) = _num(fin.get("km"), 1, km - 3, "finish.km"), _pace(fin.get("pace"), "long")
@@ -143,6 +160,8 @@ def build(spec):
             mins, title = (km - f) * EASY_S_KM / 60 + f * (a + b) / 120, f"{title} (últimos {_g(f)} a {_mm(a)}-{_mm(b)})"
         elif n:
             steps, title = store.easy_strides(km, n), f"{title} + {n} rectas"
+        elif up:
+            steps, title = store.easy_hills(km, up), f"{title} + {up} cuestas cortas"
         else:
             steps = store.easy(km, target=k != "easy")
         return row | {"title": title, "km_target": km, "min_target": round(mins), "steps": steps}

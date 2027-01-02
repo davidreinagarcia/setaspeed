@@ -12,6 +12,9 @@
 ## Qué hace
 - **Plan como mapa.** Cada semana es un mundo, cada día un nivel, con jefes, medallas y cómic semanal. Las medallas premian clavar el objetivo, no correr de más.
 - **Un coach que conversa.** Le cuentas que has dormido mal o que has quedado para correr y reordena el plan. Protesta, pero manda quien corre.
+- **El código calcula, el coach decide.** Fase de la temporada, carga, zonas de pulso que se recalculan solas y un auditor del plan, sin gastar tokens.
+- **Memoria.** Lo que le cuentas (horarios, molestias, material, metas) queda en notas que puedes leer. Solo son intocables las fechas que tú fijas.
+- **Tus datos, explicados.** Forma y fatiga, cuestas en ritmo llano, sensores del reloj y qué comer según la sesión.
 - **Garmin de ida y vuelta.** Lee sueño, HRV y entrenos, manda las sesiones al reloj y analiza lo que haces.
 - **Reajustes solos.** Si te pasas, bloqueas días o sales de fiesta, afloja lo de después.
 - **Tuyo.** Corre en tu ordenador, con tus datos en un SQLite local. Al modelo solo viaja el texto que el coach necesita para contestar.

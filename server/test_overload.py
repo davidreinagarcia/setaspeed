@@ -11,6 +11,7 @@ store.DB = os.path.join(tempfile.mkdtemp(), "o.db")
 store.init()
 import athlete  # noqa: E402
 import coach  # noqa: E402
+import memo  # noqa: E402
 import overload  # noqa: E402
 import planner  # noqa: E402
 
@@ -18,6 +19,7 @@ coach.init()
 overload.init()
 D = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
 LAPS = lambda *p: json.dumps({"lapDTOs": [{"intensityType": "ACTIVE", "duration": x, "distance": 1000, "averageSpeed": 1000 / x, "averageHR": 178, "maxHR": hr} for x, hr in p]})  # noqa: E731
+memo.ROOT = memo.Path(tempfile.mkdtemp())
 
 
 class T(unittest.TestCase):
@@ -43,7 +45,7 @@ class T(unittest.TestCase):
 
     def run_stage(self, stage, *answers):
         it = iter(answers)
-        coach.ask = lambda p, s, timeout=0: self.asked.append(p) or json.dumps(next(it))
+        coach.ask = lambda p, s, *a: self.asked.append(p) or json.dumps(next(it))
         return overload.run(stage)
 
     def row(self, i):
@@ -108,7 +110,10 @@ class T(unittest.TestCase):
     # propuesta sobre un test cercano
     MOVE = {"reply": "Te has pasado", "ops": [{"op": "skip", "id": 2}], "proposal": {"text": "Mejor el jueves", "ops": [{"op": "move", "id": 7, "to": D(6)}, {"op": "skip", "id": 3}]}}
 
-    def near_test(self, kind="test", days=2):
+    def near_test(self, kind="test", days=2, pin=True):
+        if pin:
+            memo.apply([f"objetivos/test | {D(days)} | FECHA FIJA {D(days)}: 5K"])
+            self.addCleanup(lambda: memo.apply(["x objetivos/test"]))
         with store.conn() as c:
             c.execute("INSERT INTO plan_sessions(id,date,kind,title,km_target,min_target) VALUES(7,?,?,'Test 5K a tope',9,45)", (D(days), kind))
         self.act(D(0), 14.5, 170, 215)
@@ -131,6 +136,14 @@ class T(unittest.TestCase):
         self.assertIsNone(self.api("get", "").json["proposal"])
         self.assertEqual(self.api("post", f"/{p['id']}/accept").status_code, 409)
 
+    def test_free_test_is_delayed_without_asking(self):
+        self.near_test(pin=False)
+        ops = [{"op": "skip", "id": 2}, {"op": "skip", "id": 3}]
+        out = self.run_stage("entreno", {"reply": "x", "ops": ops + [{"op": "move", "id": 7, "to": D(15)}]}, {"reply": "Lo retraso", "ops": ops + [{"op": "move", "id": 7, "to": D(6)}]})
+        self.assertIn("solo se puede retrasar", self.asked[1])
+        self.assertEqual((self.row(7)["date"], self.api("get", "").json["proposal"]), (D(6), None))
+        self.assertNotIn("por decidir", out["text"])
+
     def test_reject_keeps_the_test_and_stays_quiet(self):
         self.near_test()
         self.run_stage("entreno", self.MOVE)
@@ -147,7 +160,9 @@ class T(unittest.TestCase):
         with store.conn() as c:
             self.assertIsNone(overload.key_event(c, 9, []))         # faltan tres dias
             c.execute("UPDATE plan_sessions SET date=? WHERE id=7", (D(2),))
-            self.assertIsNone(overload.key_event(c, 4, []))         # exceso normal
+            self.assertEqual(overload.key_event(c, 4, [])["id"], 7)     # sin fecha fija basta una paliza clara
+            memo.apply([f"objetivos/test | {D(2)} | FECHA FIJA {D(2)}: 5K"])
+            self.assertIsNone(overload.key_event(c, 4, []))         # con ella, exceso normal: no se molesta a ATLETA
             self.assertEqual((overload.key_event(c, 3, ["HRV"])["id"], overload.key_event(c, 5, [])["id"]), (7, 7))
 
     def test_bad_proposal_is_retried_and_null_is_fine(self):

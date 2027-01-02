@@ -8,3 +8,4 @@ __pycache__/
 .env
 skills/running-coach/references/local.md
 extras/watch/build/
+extras/watch/clave/

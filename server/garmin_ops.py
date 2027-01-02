@@ -35,14 +35,11 @@ def _target(s):
     if s.get("pace"):
         lo, hi = s["pace"]
         return ({"workoutTargetTypeId": TargetType.PACE_ZONE, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6}, lo, hi)
-    if s.get("hr"):
-        lo, hi = s["hr"]
-        return ({"workoutTargetTypeId": TargetType.HEART_RATE_ZONE, "workoutTargetTypeKey": "heart.rate.zone", "displayOrder": 4},
-                float(lo), float(hi))
+    # El pulso va como nota (_step), no como objetivo: Garmin vibraria en cada cuesta y eso no se puede apagar
     return (NO_TARGET, None, None)
 
 
-def _step(s, order, child=False):
+def _step(s, order, child=False, n=0):
     tid, disp = STEP_KEYS[s["type"]]
     if s.get("dist_m"):
         end = {"conditionTypeId": ConditionType.DISTANCE, "conditionTypeKey": "distance", "displayOrder": 3, "displayable": True}
@@ -53,8 +50,14 @@ def _step(s, order, child=False):
     tt, v1, v2 = _target(s)
     kw = dict(stepOrder=order, stepType={"stepTypeId": tid, "stepTypeKey": s["type"], "displayOrder": disp},
               endCondition=end, endConditionValue=val, targetType=tt)
+    note = []
+    if s.get("hr"):
+        note.append("pulso {:.0f}-{:.0f}".format(*s["hr"]))  # formato fijo: lo lee el reloj (watch/campo)
     if child:
         kw["childStepId"] = order
+        note.append(f"{n} series")  # lo lee la pantalla de entreno del reloj (watch/campo): el reloj no sabe cuantas hay
+    if note:
+        kw["description"] = ", ".join(note)
     if v1 is not None:
         kw["targetValueOne"] = v1
         kw["targetValueTwo"] = v2
@@ -65,7 +68,7 @@ def build(title, desc, steps, est_sec):
     out = []
     for i, s in enumerate(steps, 1):
         if s["type"] == "repeat":
-            kids = [_step(k, j, child=True) for j, k in enumerate(s["steps"], 1)]
+            kids = [_step(k, j, child=True, n=s["n"]) for j, k in enumerate(s["steps"], 1)]
             out.append(RepeatGroup(
                 stepOrder=i, stepType={"stepTypeId": StepType.REPEAT, "stepTypeKey": "repeat", "displayOrder": 6},
                 numberOfIterations=s["n"], workoutSteps=kids,
@@ -83,6 +86,10 @@ def send_session(row, steps):
     """Sube el workout y lo programa en su fecha. Devuelve (workout_id, schedule_id)."""
     c = client()
     est = (row["min_target"] or 45) * 60
+    import store
+    import zonas
+    with store.conn() as db:  # el reloj recibe el pulso suave de hoy, no el del dia en que se escribio el plan
+        steps = zonas.fresh(steps, zonas.at(db))
     res = c.upload_running_workout(build(row["title"], row["description"], steps, est))
     wid = res.get("workoutId")
     if not wid:

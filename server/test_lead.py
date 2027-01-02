@@ -11,6 +11,7 @@ store.DB = os.path.join(tempfile.mkdtemp(), "l.db")
 store.init()
 import athlete  # noqa: E402
 import coach  # noqa: E402
+import memo  # noqa: E402
 import lead  # noqa: E402
 import overload  # noqa: E402
 import planner  # noqa: E402
@@ -20,6 +21,7 @@ overload.init()
 T0 = date.today()
 D = lambda n: (T0 + timedelta(days=n)).isoformat()  # noqa: E731
 M0 = T0 - timedelta(days=T0.weekday())
+memo.ROOT = memo.Path(tempfile.mkdtemp())
 
 
 class T(unittest.TestCase):
@@ -30,6 +32,8 @@ class T(unittest.TestCase):
         coach.SEND = None
         coach.chat_prompt = lambda m, h, event=None, whole=False: event
         athlete.refresh = lambda: None
+        import watch_night
+        watch_night.init()
         with store.conn() as c:
             c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(activity_id,name,date,activity_type,duration_seconds,distance_meters,avg_heart_rate,max_heart_rate,training_load,lap_splits_json,analysis,analyzed_at)")
             c.execute("DROP TABLE IF EXISTS daily_metrics"); c.execute("CREATE TABLE daily_metrics(date,hrv_last_night_avg,sleep_score,resting_hr,readiness_score,sleep_duration_s)")
@@ -47,7 +51,7 @@ class T(unittest.TestCase):
 
     def go(self, *answers, **k):
         it = iter(answers)
-        coach.ask = lambda p, s, timeout=0: self.asked.append(p) or json.dumps(next(it))
+        coach.ask = lambda p, s, *a: self.asked.append(p) or json.dumps(next(it))
         return lead.run(**k)
 
     def row(self, i):
@@ -66,7 +70,7 @@ class T(unittest.TestCase):
 
     def test_nothing_odd_costs_nothing(self):
         with store.conn() as c:
-            c.execute("UPDATE plan_sessions SET km_target=8")
+            c.execute("UPDATE plan_sessions SET km_target=5")
         self.assertIsNone(self.go())
         self.assertEqual(self.asked, [])
 
@@ -76,11 +80,24 @@ class T(unittest.TestCase):
         self.assertEqual((len(self.asked), coach.history()), (1, []))
 
     def test_no_answer_is_retried_next_time(self):
+        pin = self.row(4)["date"]
+        memo.apply([f"objetivos/test | {pin} | FECHA FIJA {pin}: 5K con dorsal"])
+        self.addCleanup(lambda: memo.apply(["x objetivos/test"]))
         bad = {"reply": "x", "ops": ["4 > " + D(40)]}
-        self.assertIsNone(self.go(bad, bad, bad))     # el test no se mueve sin permiso
+        self.assertIsNone(self.go(bad, bad, bad))     # con FECHA FIJA el test no se mueve sin permiso
         self.assertIn("permiso de ATLETA", self.asked[1])
         self.assertEqual(self.row(4)["status"], "planned")
         self.assertTrue(self.go(self.CUT))
+
+    def test_free_test_moves_without_asking(self):
+        self.assertIn("Test 5K", self.go({"reply": "Lo paso", "ops": ["4 > " + D(40), "1 = suave 9", "2 = suave 9"]}))
+        self.assertEqual(self.row(4)["date"], D(40))
+
+    def test_weekly_review_hears_once_what_is_left(self):
+        half = {"reply": "He tocado algo", "ops": ["1 = suave 9"]}
+        self.assertTrue(self.go(half, half, force=True))
+        self.assertIn("sigue sin arreglar", self.asked[1])
+        self.assertEqual(len(self.asked), 2)
 
     def test_override_is_the_coach_call(self):
         near = (self.wk + timedelta(days=5)).isoformat()

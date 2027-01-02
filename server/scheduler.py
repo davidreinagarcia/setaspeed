@@ -7,11 +7,14 @@ from datetime import date, datetime
 
 import coach
 import config
+import garmin_ops
 import garmin_watch
+import store
 import lead
 import overload
 import planner
 import sync
+import watch_night
 
 STATE = config.DATA / "scheduler.json"
 
@@ -35,6 +38,34 @@ def load():
         return {}
 
 
+def extras():
+    """Fuerza, tiempo, cuestas, sensores y zonas. Si algo falla, lo demas sigue."""
+    import hills
+    import loads
+    import sensors
+    import zonas
+    try:
+        client = garmin_ops.client()
+    except Exception as e:  # noqa: BLE001
+        planner.log(f"extras: {e!r}")
+        return
+    for name, run in (("fuerza", lambda c: loads.sync(c, client, client.get_activities(0, 20))), ("sensores", lambda c: sensors.sync_day(c, client)),
+                      ("tiempo", lambda c: sensors.sync_runs(c, client, 3)), ("cuestas", lambda c: hills.sync(c, client, 3)), ("zonas", lambda c: zonas.sync(c, client, 3))):
+        try:
+            with store.conn() as c:
+                run(c)
+        except Exception as e:  # noqa: BLE001
+            planner.log(f"{name}: {e!r}")
+
+
+def provisional():
+    """Resumen con la noche que manda la cara del reloj, sin tocar el plan: el reajuste espera a la de Garmin."""
+    if garmin_watch.night_in() or not watch_night.claim():
+        return
+    coach.metrics(force=True)
+    coach.summary(force=True)
+
+
 def workouts(new):
     """Primero el exceso (su mensaje hace de analisis); si no lo hay, analisis normal."""
     out = overload.run("entreno")
@@ -55,10 +86,11 @@ def morning():
     if out:
         notify(out["text"])
     coach.metrics(force=True)
-    coach.summary(force=True)
+    coach.summary()
 
 
 def tick():
+    provisional()
     st = load()
     up = garmin_watch.device()[1]
     key = up and up.isoformat(timespec="seconds")
@@ -66,6 +98,7 @@ def tick():
         first = "upload" not in st
         new = sync.activities(2)
         sync.nights(2)
+        extras()
         if not first:
             workouts(new)
         st["upload"] = key

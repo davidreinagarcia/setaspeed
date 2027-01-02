@@ -75,6 +75,7 @@ class ReinoView extends WatchUi.WatchFace {
 
     function onUpdate(dc as Dc) as Void {
         var t = System.getClockTime();
+        Night.look(t);
         // Garmin avisa tarde al volver de una notificacion (aun no ha llamado a onExitSleep): manda como este la pantalla de verdad.
         // La version oscura es solo para la pantalla siempre encendida; apagada no se dibuja nada
         if (!_awake) {
@@ -162,8 +163,8 @@ class ReinoView extends WatchUi.WatchFace {
             bh = 112;
         }
         var all = boss ? Assets.BOSSES : Assets.MATES, dummy = all[_dummy % all.size()] + (boss && done ? "_ko" : "");
-        var gig = kind == Plan.GIG, top = gig ? 0 : art(dc, mate + (boss && done ? "_ko" : ""), dummy, cx, base, bw, bh);
-        if (done && !boss) {
+        var gig = kind == Plan.GIG, top = gig || mate.equals("") ? 0 : art(dc, mate + (boss && done ? "_ko" : ""), dummy, cx, base, bw, bh);
+        if (done && !boss && top != 0) { // sin plan todavia, Boletus solo: mejor nadie que un companero inventado
             put(dc, Rez.Drawables.medal, cx, top - 2);
         }
         // De fiesta, Boletus solo y centrado; la conga, algo mas arriba porque es ancha y el aro la cortaria

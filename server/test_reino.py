@@ -13,6 +13,7 @@ class T(unittest.TestCase):
     def test_levels(self):
         self.assertEqual(reino.difficulty("rest", None, None), 0)
         self.assertEqual(reino.tier(reino.difficulty("threshold", 55, REPS)), "fort")
+        self.assertEqual([reino.tier(5, k) for k in ("threshold", "race_pace", "easy", "long", "rest")], ["fort", "fort", "", "", ""])
         self.assertEqual(reino.tier(reino.difficulty("vo2max", 55, REPS)), "boss")
         self.assertEqual(reino.tier(reino.difficulty("long", 70, [{"type": "interval", "dist_m": 13000}])), "")
 

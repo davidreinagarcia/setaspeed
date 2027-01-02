@@ -231,9 +231,9 @@ def cancel(d):
 
 
 # ---------------- lo que contesta el buho ----------------
-GRUNT = ["¿De fiesta? ¿Con el plan tan bonito que me había quedado? Vale. Apunto la bola de luces en el calendario, con mucho dolor.",
-         "Yo aquí, puliendo tus semanas como un relojero, y tú con la corbata en la cabeza. Muy bien. Perfecto. *Lo apunto.*",
-         "Me acaba de caer una pluma del disgusto. En fin: la noche es tuya y el plan se aparta.",
+GRUNT = ["¿De fiesta? ¿Con el plan de orfebre que te había hecho, manín? Venga. Va. Apunto la bola de luces con lágrimas en los ojos.",
+         "Illo, yo puliendo tus semanas como un relojero y tú con la corbata en la cabeza. Muy bien. Perfecto. *Lo apunto.*",
+         "Chacho, se me ha caído una pluma del disgusto. UNA PLUMA. En fin: la noche es tuya y el plan se aparta.",
          "Otra vez Boletus encima de una mesa. No digo nada. Digo que **ya está arreglado**."]
 AFTER = {"bestia": "- **Mañana siguiente:** nada de entrenar. Agua, comida de verdad y siesta; un paseo si te apetece.\n- **Segundo día:** solo suave y corto, y si el pulso en reposo ya ha bajado.\n- **Tercer día:** vuelve lo duro.",
          "suave": "- **Mañana siguiente:** suave y corto si te levantas bien. Si no, descansa.\n- **Segundo día:** todo vuelve a su sitio."}
@@ -288,7 +288,7 @@ def stop(d):
     back = cancel(d)
     if back is None:
         return None
-    return "¿Que no hay fiesta? Disimulo la alegría como puedo. " + ("He devuelto el plan a como estaba." if back else "El plan se queda igual, que ya estaba bien."), back, ""
+    return "¿Que no hay fiesta? No estoy llorando, es que me se ha metío una pluma en el ojo. " + ("He devuelto el plan a como estaba." if back else "El plan se queda igual, que ya estaba bien."), back, ""
 
 
 def quick(message):

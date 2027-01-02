@@ -131,6 +131,15 @@ def easy_strides(km, n=6):
             {"type": "cooldown", "dist_m": 300}]
 
 
+def easy_hills(km, n=6):
+    """Cuestas de 10 s al final de un suave: fuerza sin impacto. Por esfuerzo, y se baja andando."""
+    return [{"type": "warmup", "dist_m": (km - 1.5) * 1000, "hr": [140, 155]},
+            {"type": "repeat", "n": n, "steps": [
+                {"type": "interval", "sec": 10, "hill": True, "name": "Cuesta corta"},
+                {"type": "recovery", "sec": 90}]},
+            {"type": "cooldown", "dist_m": 500}]
+
+
 def quality(reps, work, rec, pace_rng, wu=900, cd=600):
     w = {"type": "interval", "pace": P(*pace_rng)}
     w.update(work)

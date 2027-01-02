@@ -12,6 +12,7 @@ store.DB = os.path.join(tempfile.mkdtemp(), "p.db")
 store.init()
 import athlete  # noqa: E402
 import coach  # noqa: E402
+import memo  # noqa: E402
 import forge  # noqa: E402
 import overload  # noqa: E402
 import party  # noqa: E402
@@ -22,6 +23,7 @@ coach.init()
 overload.init()
 party.init()
 D = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+memo.ROOT = memo.Path(tempfile.mkdtemp())
 
 
 class Noon(datetime):
@@ -42,7 +44,7 @@ class T(unittest.TestCase):
         coach.SEND = None
         coach.chat_prompt = lambda m, h, event=None: "P"
         athlete.refresh = lambda: None
-        coach.ask = lambda p, s, timeout=0: self.asked.append(p) or json.dumps(self.answer)
+        coach.ask = lambda p, s, *a: self.asked.append(p) or json.dumps(self.answer)
         with store.conn() as c:
             c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(activity_id,name,date,activity_type,duration_seconds,distance_meters,avg_heart_rate,max_heart_rate,training_load,lap_splits_json,analysis,analyzed_at)")
             c.execute("DROP TABLE IF EXISTS daily_metrics"); c.execute("CREATE TABLE daily_metrics(date,hrv_last_night_avg,hrv_status,sleep_score,resting_hr,readiness_score,sleep_duration_s)")

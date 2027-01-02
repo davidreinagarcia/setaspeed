@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 
 import agent
 import config
+import memo
 import garmin_ops as g
 import store
 import workout
@@ -25,44 +26,19 @@ OPS_DOC = """OPS: lista de lineas de texto, una por cambio. ID es el numero del 
 "+ YYYY-MM-DD umbral 5x1km@4:05-4:10 r90 | nota"   añade una sesion
 """
 
-RULES = """Eres el coach de running de ATLETA (""" + config.goal_line() + """).
-ATLETA ha marcado dias en los que NO puede entrenar. Reajusta el plan para que quede coherente.
-
-REGLAS DURAS (si las incumples, tu propuesta se rechaza):
-1. Ninguna sesion (carrera, gym o cualquier otra) en un dia bloqueado. Los dias bloqueados de TODOS los bloqueos listados cuentan.
-2. Maximo UNA sesion por dia (no dobles carrera y gym el mismo dia). 'rest' no cuenta.
-3. El gym de tren inferior (gym_lower) nunca el mismo dia ni el dia anterior a una sesion de calidad (threshold, vo2max, race_pace, test, race) o long run.
-4. Solo puedes tocar sesiones con fecha de hoy o posterior que no esten 'done'. Usa solo ids que aparezcan en el plan. Nuevas fechas: hoy o futuro, dentro de los proximos 70 dias.
-5. No apiles: una calidad por semana de lunes a domingo (dos solo con cuatro semanas seguidas de """ + str(config.SECOND_QUALITY_KM) + """ km, o una activacion 4 dias o mas antes de competir) y nunca dos dias seguidos; calidad y long run separados al menos 2 dias; el domingo se prefiere descanso.
-
-CRITERIOS:
-- Una sesion perdida se pierde: no la recuperes comprimiendo dos sesiones en poco tiempo. Mueve solo lo clave (calidad y long run) si cabe sin romper las reglas; si no cabe, quitala.
-- Prioridad si hay que elegir: 1) calidad de la semana, 2) long run, 3) rodajes, 4) gym.
-- Enfermedad: no hagas calidad hasta 2 dias despues de volver; el primer dia de vuelta, rodaje suave y corto (30 a 40 min, FC """ + f"{config.EASY_LO} a {config.EASY_HI - 5}" + """). Si fueron 4 o mas dias, la semana de vuelta sin calidad y repite despues la ultima sesion de calidad en version mas suave.
-- Lesion: ninguna carrera hasta que el bloqueo termine; al volver, mismo criterio que enfermedad. Sustituye gym solo si no afecta a la zona lesionada.
-- Viaje: si es corto (1 a 3 dias) intenta mover la calidad a un dia libre cercano; el gym puede omitirse. Si el viaje cae justo antes de una sesion de calidad, no la hagas al volver con jet lag: dale un dia de margen.
-- Trabajo, examenes u otro: aplica sentido comun con las mismas reglas.
-- Si el bloqueo es de 5 dias o mas, rebaja un 15% el volumen de las rodajes de la semana de vuelta.
-
-TONO DEL SUMMARY: si el motivo es viaje, trabajo u otro, eres un buho grunon: una frase corta y graciosa de protesta porque te descolocan el plan y despues cedes siempre y lo explicas. Con enfermedad o lesion, nada de bromas ni quejas: cercano y serio.
-
-FORMATO DE SALIDA: responde SOLO con un objeto JSON, sin texto antes ni despues, sin markdown:
-{"summary": "2 a 4 frases en castellano de España, claras, sin guiones largos, explicando que cambias y por que",
- "ops": ["...", "..."]}
-""" + OPS_DOC + workout.SPEC_DOC + """
-Si no hace falta ningun cambio, ops puede ser [] y lo explicas en summary.
-"""
+RULES = """ENCARGO: DIAS BLOQUEADOS. Reajusta el plan para que quede coherente con lo de arriba.
+Aqui las BUENAS COSTUMBRES son obligatorias y no hay override: si las incumples se rechaza. Ninguna sesion, tampoco gym, en un dia bloqueado de ninguno de los bloqueos. El domingo, mejor descanso.
+- Lo perdido se pierde: mueve solo lo clave si cabe; si no, quitalo. Prioridad: calidad de la semana, tirada, rodajes, gym.
+- Enfermedad: nada de calidad hasta 2 dias despues de volver; el primer dia, suave de 30 a 40 min a """ + f"{config.EASY_LO}-{config.EASY_HI - 5}" + """ ppm. Con 4 dias o mas, la semana de vuelta sin calidad y luego repite la ultima en version mas suave.
+- Lesion: ninguna carrera hasta que acabe el bloqueo; al volver, como enfermedad. El gym solo si no toca la zona.
+- Viaje de 1 a 3 dias: intenta llevar la calidad a un dia libre cercano; el gym puede caerse. Al volver con jet lag, un dia de margen.
+- Bloqueo de 5 dias o mas: 15% menos de volumen en los rodajes de la semana de vuelta.
+No pidas mas datos. Responde SOLO con JSON {"summary":"2 a 4 frases: que cambias y por que","ops":[]}. Si no hace falta cambiar nada, ops vacio y lo explicas.
+El summary va con tu VOZ: por viaje, trabajo u otro, una protesta corta y graciosa porque te descolocan el plan y cedes. Con enfermedad o lesion, cero broma. Texto plano, sin negritas."""
 
 
 class Rule(str):
     """Regla de entreno incumplida: la voluntad expresa de ATLETA puede pasar por encima. Los demas errores son de formato y nunca pasan."""
-
-
-def prefs(c):
-    try:
-        return [dict(r) for r in c.execute("SELECT id,text,at FROM chat_prefs ORDER BY id")]
-    except sqlite3.OperationalError:
-        return []
 
 
 def two_quality(c):
@@ -111,7 +87,7 @@ def context(c, block, removed=False):
         head = (f"Nuevo bloqueo: del {block['start_date']} al {block['end_date']}. Motivo: {block['reason']}."
                 + (f" Nota de ATLETA: {block['note']}." if block.get('note') else ""))
     return (f"HOY: {today.isoformat()} ({['lunes','martes','miercoles','jueves','viernes','sabado','domingo'][today.weekday()]})\n\n{head}\n\n"
-            f"BLOQUEOS ACTIVOS (incluido el nuevo):\n{bl}\n\nLO QUE ATLETA HA PEDIDO RECORDAR (manda sobre el resto):\n{chr(10).join('- [%s] %s' % (p['id'], p['text']) for p in prefs(c)) or 'nada'}\n\nPLAN ACTUAL (proximos {HORIZON_DAYS} dias):\n{plan}\n\n"
+            f"BLOQUEOS ACTIVOS (incluido el nuevo):\n{bl}\n\nLIBRETA (lo que ATLETA te ha contado; manda sobre el resto):\n{memo.text(whole=True)}\n\nPLAN ACTUAL (proximos {HORIZON_DAYS} dias):\n{plan}\n\n"
             f"ULTIMOS 14 DIAS:\n{rec}\n\nBIENESTAR ULTIMOS 7 DIAS:\n{wl}\n")
 
 
@@ -132,7 +108,7 @@ def read_op(o):
 
 
 def ask_agent(prompt, system="", kind="bloqueo"):
-    txt = agent.ask(prompt, "Eres un coach de running. Respondes solo con JSON valido.\n\n" + system, kind, 420)
+    txt = agent.ask(prompt, system, kind, 420)
     a, b = txt.find("{"), txt.rfind("}")
     if a < 0 or b < 0:
         raise ValueError("el agente no devolvio JSON: " + txt[:200])
@@ -322,16 +298,17 @@ def garmin_sync(sync):
 
 def replan(block_id, removed=False):
     """Hilo de trabajo: pide la propuesta al agente, valida (1 reintento), aplica y sincroniza Garmin."""
+    import coach  # coach importa planner
     with PLAN_LOCK:
         try:
             with store.conn() as c:
                 if not removed:
                     c.execute("UPDATE blocked_days SET status='replanning' WHERE id=?", (block_id,))
                 block = dict(c.execute("SELECT * FROM blocked_days WHERE id=?", (block_id,)).fetchone())
-                prompt = context(c, block, removed)
+                prompt = context(c, block, removed) + "\n" + RULES
             proposal, rows, touched, errs = None, None, None, ["sin intentar"]
             for attempt in range(2):
-                proposal = ask_agent(prompt, RULES)
+                proposal = ask_agent(prompt, coach.fixed())
                 with store.conn() as c:
                     rows, touched, errs = simulate(c, proposal.get("ops", []))
                     if not removed:

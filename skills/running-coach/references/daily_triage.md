@@ -16,4 +16,5 @@ lesiones o infecciones repetidas. Comentarlo con tacto y recomendar médico o di
 
 ## Con el reloj (garmin_live.py)
 Frenar si coinciden 2 o más: HRV semanal bajo su banda, FC reposo +5, sueño malo, malas piernas.
-Readiness o "Unproductive" por sí solos no cambian el plan. Tolerancia de impacto >100%: no añadir volumen esa semana.
+Readiness, horas de recuperación o "Unproductive" por sí solos no cambian el plan. Tolerancia de impacto >100%: no añadir volumen esa semana.
+El pulso alto de un solo rodaje no es alarma: mira antes calor, viento, fiesta, sueño y si el sensor era el mismo.

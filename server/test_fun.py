@@ -23,10 +23,10 @@ class T(unittest.TestCase):
     def setUpClass(cls):
         with store.conn() as c:
             c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(date,activity_type,distance_meters,duration_seconds,calories,avg_heart_rate,raw_json)")
-            c.execute("DROP TABLE IF EXISTS daily_metrics"); c.execute("CREATE TABLE daily_metrics(date,sleep_duration_s,deep_sleep_s,rem_sleep_s,resting_hr)")
+            c.execute("DROP TABLE IF EXISTS daily_metrics"); c.execute("CREATE TABLE daily_metrics(date,sleep_duration_s,deep_sleep_s,rem_sleep_s,resting_hr,steps)")
             raw = json.dumps({"summaryDTO": {"startTimeLocal": f"{Y}-01-04T18:30:00.0", "elevationGain": 50, "steps": 9000, "waterEstimated": 900}})
             c.executemany("INSERT INTO activities VALUES(?,?,?,?,?,?,?)", [(f"{Y}-01-04", "running", 10000, 3000, 700, 150, raw), (f"{Y}-01-05", "cycling", 40000, 5400, 900, None, None), (f"{Y - 2}-01-05", "core", None, None, None, None, None)])
-            c.execute("INSERT INTO daily_metrics VALUES(?,?,?,?,?)", (f"{Y}-01-04", 28800, 3600, 7200, 50))
+            c.execute("INSERT INTO daily_metrics VALUES(?,?,?,?,?,?)", (f"{Y}-01-04", 28800, 3600, 7200, 50, 9000))
 
     def test_totals(self):
         j = app.test_client().get("/api/entreno/reino/fun").get_json()

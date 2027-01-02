@@ -17,12 +17,14 @@ export function columns({ data, labels, tips, label, color = '#d9480f', hint = '
   return wrap(s + '</svg>', hint);
 }
 
-export function line({ points, label, color = '#7048e8', fmt = v => Math.round(v), dots, invert, ref, band, area, hint, h = 150, xl }) {
+export function line({ points, label, color = '#7048e8', fmt = v => Math.round(v), dots, invert, ref, band, area, hint, h = 150, xl, alt }) {
   const p = points.filter(q => q.v != null); if (p.length < 2) return '<p class="soft">Aún no hay datos suficientes.</p>';
   const all = p.map(q => q.v).concat(ref ? ref.v : [], band || []); let lo = Math.min(...all), hi = Math.max(...all); const m = (hi - lo || 2) * .1; lo -= m; hi += m;
   const B = h - 22, y = v => { const f = (v - lo) / (hi - lo); return 8 + (invert ? f : 1 - f) * (B - 12); };
   const x0 = p[0].x ?? 0, x1 = p.at(-1).x ?? p.length - 1, x = (q, i) => 42 + ((q.x ?? i) - x0) / (x1 - x0 || 1) * (W - 50);
   let s = open(h, label); if (band) s += `<rect x="42" y="${Math.min(y(band[0]), y(band[1]))}" width="${W - 42}" height="${Math.abs(y(band[0]) - y(band[1]))}" fill="#3fae3a" opacity=".3"/>`;
+  if (alt?.length > 1) { const a0 = Math.min(...alt.map(q => q.v)), sp = Math.max(Math.max(...alt.map(q => q.v)) - a0, 40); // perfil del terreno, al fondo; menos de 40 m no se exagera
+    s += `<path d="M42 ${B}${alt.map(q => `L${x(q).toFixed(1)} ${(B - 4 - (q.v - a0) / sp * B * .42).toFixed(1)}`).join('')}L${W - 8} ${B}Z" fill="#8a7f6a" opacity=".32"/>`; }
   const span = hi - lo, step = (fmt === mmss ? [5, 10, 15, 20, 30, 60, 120, 300, 600] : [1, 2, 5, 10, 20, 25, 50, 100, 200, 500]).find(q => span / q <= 4.5) || span / 3;
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { if (ref && Math.abs(y(v) - y(ref.v)) < 11 && v !== ref.v) continue; s += `<line x1="40" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${GRID}"/><text x="36" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
   const mark = ref ? `<text x="44" y="${y(ref.v) + (invert ? 15 : -5)}" style="font-weight:700;paint-order:stroke;stroke:#fffaea;stroke-width:4px">${esc(ref.name)}</text>` : '';
@@ -62,6 +64,7 @@ export function phases(steps, kind) {
   return (steps || []).map(s => {
     if (s.type === 'repeat') { const w = s.steps.find(x => x.type === 'interval') || s.steps[0], rest = s.steps.find(x => x.type === 'recovery'), jog = rest ? ` Entre una y otra, ${long(rest)} de trote.` : '';
       return RECTA(w) ? [1, `${s.n} rectas de ${long(w)}`, `Aceleraciones cortas, ${how(w)}.${jog} No son series: corre rápido pero suelto, sin esprintar. Sirven para soltar la zancada.`]
+        : w.hill && w.sec <= 20 ? [1, `${s.n} cuestas cortas de ${long(w)}`, `Potentes y sueltas, sin llegar a reventar. Entre una y otra, ${mmss(rest?.sec || 90)} min bajando andando.`]
         : [1, w.hill ? `${s.n} cuestas de ${long(w)}` : `${s.n} series de ${long(w)}`, `${w.hill ? 'Fuerte, por esfuerzo' : 'Cada una ' + how(w)}.${jog}`]; }
     if (s.type === 'recovery') return [0, `Trote de ${long(s)}`, 'Descanso entre bloques.'];
     if (s.type === 'cooldown') return [0, `Soltar ${long(s)}`, 'Muy suave, para acabar.'];

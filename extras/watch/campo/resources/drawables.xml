@@ -1,0 +1,171 @@
+<resources>
+  <drawables>
+    <bitmap id="LauncherIcon" filename="img/launcher.png"/>
+    <bitmap id="m_enfado" filename="img/m_enfado.png" packingFormat="png" dithering="none"/>
+    <bitmap id="m_jadea" filename="img/m_jadea.png" packingFormat="png" dithering="none"/>
+    <bitmap id="m_ceja" filename="img/m_ceja.png" packingFormat="png" dithering="none"/>
+    <bitmap id="m_run1" filename="img/m_run1.png" packingFormat="png" dithering="none"/>
+    <bitmap id="m_run3" filename="img/m_run3.png" packingFormat="png" dithering="none"/>
+    <bitmap id="m_cafe" filename="img/m_cafe.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_enfado" filename="img/g_enfado.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_patada" filename="img/g_patada.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_palma" filename="img/g_palma.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_aplaude" filename="img/g_aplaude.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_ceja" filename="img/g_ceja.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_jadea" filename="img/g_jadea.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_rojo" filename="img/g_rojo.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_cafe" filename="img/g_cafe.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_win" filename="img/g_win.png" packingFormat="png" dithering="none"/>
+    <bitmap id="g_copa" filename="img/g_copa.png" packingFormat="png" dithering="none"/>
+    <bitmap id="gorro" filename="img/gorro.png" packingFormat="png" dithering="none"/>
+    <bitmap id="medal" filename="img/medal.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_snail" filename="img/s_snail.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_gull" filename="img/s_gull.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_sloth" filename="img/s_sloth.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_capy" filename="img/s_capy.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_hedgehog" filename="img/s_hedgehog.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_duck" filename="img/s_duck.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_lizard" filename="img/s_lizard.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_raccoon" filename="img/s_raccoon.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_crab" filename="img/s_crab.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_beetle" filename="img/s_beetle.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_octopus" filename="img/s_octopus.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_goat" filename="img/s_goat.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_frog" filename="img/s_frog.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_ostrich" filename="img/s_ostrich.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_mushroom" filename="img/s_mushroom.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_otter" filename="img/s_otter.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_armadillo" filename="img/s_armadillo.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_cat" filename="img/s_cat.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_bear" filename="img/s_bear.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_bat" filename="img/s_bat.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_owl" filename="img/s_owl.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_fox" filename="img/s_fox.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_penguin" filename="img/s_penguin.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_turtle" filename="img/s_turtle.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_rabbit" filename="img/s_rabbit.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_seal" filename="img/s_seal.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_squirrel" filename="img/s_squirrel.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_heron" filename="img/s_heron.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_dog" filename="img/s_dog.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_gorilla" filename="img/s_gorilla.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_mole" filename="img/s_mole.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_kangaroo" filename="img/s_kangaroo.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_flamingo" filename="img/s_flamingo.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_walrus" filename="img/s_walrus.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_gecko" filename="img/s_gecko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_dormouse" filename="img/s_dormouse.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_koala" filename="img/s_koala.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_shrimp" filename="img/s_shrimp.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_iguana" filename="img/s_iguana.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_pelican" filename="img/s_pelican.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_possum" filename="img/s_possum.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_gator" filename="img/s_gator.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_turkey" filename="img/s_turkey.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_bull" filename="img/s_bull.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_lobster" filename="img/s_lobster.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_cricket" filename="img/s_cricket.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_emu" filename="img/s_emu.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_starfish" filename="img/s_starfish.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_badger" filename="img/s_badger.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_manatee" filename="img/s_manatee.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_pug" filename="img/s_pug.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold" filename="img/s_boss_threshold.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold_ko" filename="img/s_boss_threshold_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold2" filename="img/s_boss_threshold2.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold2_ko" filename="img/s_boss_threshold2_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold3" filename="img/s_boss_threshold3.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold3_ko" filename="img/s_boss_threshold3_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo2" filename="img/s_boss_vo2.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo2_ko" filename="img/s_boss_vo2_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo22" filename="img/s_boss_vo22.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo22_ko" filename="img/s_boss_vo22_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo23" filename="img/s_boss_vo23.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo23_ko" filename="img/s_boss_vo23_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test" filename="img/s_boss_test.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test_ko" filename="img/s_boss_test_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test2" filename="img/s_boss_test2.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test2_ko" filename="img/s_boss_test2_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test3" filename="img/s_boss_test3.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test3_ko" filename="img/s_boss_test3_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long" filename="img/s_boss_long.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long_ko" filename="img/s_boss_long_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long2" filename="img/s_boss_long2.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long2_ko" filename="img/s_boss_long2_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long3" filename="img/s_boss_long3.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long3_ko" filename="img/s_boss_long3_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold4" filename="img/s_boss_threshold4.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold4_ko" filename="img/s_boss_threshold4_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold5" filename="img/s_boss_threshold5.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold5_ko" filename="img/s_boss_threshold5_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo24" filename="img/s_boss_vo24.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo24_ko" filename="img/s_boss_vo24_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo25" filename="img/s_boss_vo25.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo25_ko" filename="img/s_boss_vo25_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test4" filename="img/s_boss_test4.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test4_ko" filename="img/s_boss_test4_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test5" filename="img/s_boss_test5.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test5_ko" filename="img/s_boss_test5_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long4" filename="img/s_boss_long4.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long4_ko" filename="img/s_boss_long4_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long5" filename="img/s_boss_long5.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long5_ko" filename="img/s_boss_long5_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold6" filename="img/s_boss_threshold6.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold6_ko" filename="img/s_boss_threshold6_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold7" filename="img/s_boss_threshold7.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold7_ko" filename="img/s_boss_threshold7_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo26" filename="img/s_boss_vo26.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo26_ko" filename="img/s_boss_vo26_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo27" filename="img/s_boss_vo27.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo27_ko" filename="img/s_boss_vo27_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test6" filename="img/s_boss_test6.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test6_ko" filename="img/s_boss_test6_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test7" filename="img/s_boss_test7.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test7_ko" filename="img/s_boss_test7_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long6" filename="img/s_boss_long6.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long6_ko" filename="img/s_boss_long6_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long7" filename="img/s_boss_long7.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long7_ko" filename="img/s_boss_long7_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold8" filename="img/s_boss_threshold8.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold8_ko" filename="img/s_boss_threshold8_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold9" filename="img/s_boss_threshold9.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_threshold9_ko" filename="img/s_boss_threshold9_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo28" filename="img/s_boss_vo28.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo28_ko" filename="img/s_boss_vo28_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo29" filename="img/s_boss_vo29.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_vo29_ko" filename="img/s_boss_vo29_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test8" filename="img/s_boss_test8.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test8_ko" filename="img/s_boss_test8_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test9" filename="img/s_boss_test9.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_test9_ko" filename="img/s_boss_test9_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long8" filename="img/s_boss_long8.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long8_ko" filename="img/s_boss_long8_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long9" filename="img/s_boss_long9.png" packingFormat="png" dithering="none"/>
+    <bitmap id="s_boss_long9_ko" filename="img/s_boss_long9_ko.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_aeropuerto" filename="img/b_aeropuerto.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_arena_clock" filename="img/b_arena_clock.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_arena_forge" filename="img/b_arena_forge.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_arena_ice" filename="img/b_arena_ice.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_arena_reef" filename="img/b_arena_reef.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_boss_arena" filename="img/b_boss_arena.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_camino_ciudad" filename="img/b_camino_ciudad.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_camino_mar" filename="img/b_camino_mar.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_cuarto_sol" filename="img/b_cuarto_sol.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_gimnasio" filename="img/b_gimnasio.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_nieve" filename="img/b_nieve.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_pista" filename="img/b_pista.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_salida" filename="img/b_salida.png" packingFormat="png" dithering="none"/>
+    <bitmap id="b_sofa" filename="img/b_sofa.png" packingFormat="png" dithering="none"/>
+  </drawables>
+  <fonts>
+    <font id="num" filename="fonts/num.fnt" antialias="false"/>
+    <font id="med" filename="fonts/med.fnt" antialias="false"/>
+    <font id="dat" filename="fonts/dat.fnt" antialias="false"/>
+    <font id="gri" filename="fonts/gri.fnt" antialias="false"/>
+    <font id="txt" filename="fonts/txt.fnt" antialias="false"/>
+    <font id="min" filename="fonts/min.fnt" antialias="false"/>
+  </fonts>
+  <strings>
+    <string id="AppName">Setaspeed</string>
+  </strings>
+</resources>

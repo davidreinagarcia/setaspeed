@@ -13,7 +13,9 @@ import { grump } from './anim.js';
 import { askCard, bindAsk } from './ask.js';
 import { siegeView, bindSiege } from './siege.js';
 import { partyView, partyButton, bindParty } from './party.js';
+import { senseView, hillView } from './sense.js';
 import { stage, perform } from './bole.js';
+import { foodView } from './food.js';
 import { echoable, bindEchoes } from './echoes.js';
 
 export function dayView(s) {
@@ -24,16 +26,21 @@ export function dayView(s) {
   if (s.level) h += `<div class="lvl ${s.tier}" aria-hidden="true">${[...Array(10)].map((_, i) => `<i class="${i < s.level ? 'on' : ''}"></i>`).join('')}</div>${tip('nivel', `Nivel ${s.level} de 10${key && ', ' + key}`, 'b')}`;
   if (a) h += `<div class="kv"><div><b>${num(a.km, 2)}</b>km</div><div><b>${a.min}</b>minutos</div><div><b>${a.pace}</b>por km</div><div><b>${a.hr ?? '·'}</b>pulso medio</div><div><b>${a.max_hr ?? '·'}</b>pulso máximo</div><div><b>${a.tl}</b>carga</div></div>${shoeRow(a.activity_id)}`;
   h += askCard(s) + siegeView(s) + (s.siege && !s.pact?.vow ? '' : pactCard(s));
-  if (s.stars) h += `${tip('medallas', `${s.stars.filter(x => x.ok).length} de ${s.stars.length} medallas`, 'h2')}${s.stars.map(x => `<div class="star ${x.ok ? '' : 'off'}"><img src="${img('star')}" alt="${x.ok ? 'Conseguida' : 'No conseguida'}"><span><b>${esc(x.name)}</b>${esc(x.why)}</span></div>`).join('')}${s.stars.length < 3 ? '<p class="soft">No hay series registradas que comparar con el plan, así que solo se puntúa lo que se puede medir.</p>' : ''}`;
-  h += '<div id="more">' + (a ? more(cached('session/' + s.id), s) : planned(cached('session/' + s.id), s)) + '</div>';
-  if (echoable(s)) h += '<h2>Los Ecos</h2><div id="echo"></div>';
+  if (a) return h + `<div class="seg dseg" role="group" aria-label="Vista del entreno">${VIEWS(s).map(([k, n]) => `<button data-dsec="${k}" aria-pressed="${k === view(s)}">${n}</button>`).join('')}</div><div id="more">${more(cached('session/' + s.id), s)}</div>${view(s) === 'sum' ? foodView(s) + tail(s) : ''}</div>`;
+  return h + medals(s) + `<div id="more">${planned(cached('session/' + s.id), s)}</div>` + foodView(s) + tail(s) + '</div>';
+}
+const VIEWS = s => [['sum', 'Resumen'], ['in', 'Por dentro'], ['cmp', echoable(s) ? 'Comparar' : 'Vueltas']];
+const view = s => VIEWS(s).some(x => x[0] === S.dsec) ? S.dsec : 'sum';
+const medals = s => !s.stars ? '' : `${tip('medallas', `${s.stars.filter(x => x.ok).length} de ${s.stars.length} medallas`, 'h2')}${s.stars.map(x => `<div class="star ${x.ok ? '' : 'off'}"><img src="${img('star')}" alt="${x.ok ? 'Conseguida' : 'No conseguida'}"><span><b>${esc(x.name)}</b>${esc(x.why)}</span></div>`).join('')}${s.stars.length < 3 ? '<p class="soft">No hay series registradas que comparar con el plan, así que solo se puntúa lo que se puede medir.</p>' : ''}`;
+function tail(s) {
+  let h = '';
   if (missed(s)) h += '<p><b>Se quedó sin hacer.</b> No pasa nada: el mapa sigue.</p>';
   if (s.extra) h += `<button class="now" style="border:3px solid var(--ink);margin-top:16px" id="extra"><img src="${img(easyMate(s.date)[0])}" alt=""><span><b>También corriste ese día</b>${num(s.extra.activity.km, 1)} km a ${s.extra.activity.pace}</span></button>`;
   h += '<div class="acts">';
   if (!isRun(s.kind) && s.kind !== 'rest' && s.date <= today()) h += `<button class="btn wide" id="done">${s.done ? 'Desmarcar' : 'Marcar como hecho'}</button>`;
   if (s.kind !== 'logged') h += `<button class="btn alt wide" id="talk">Hablarlo con el coach</button>`;
   if (s.date >= today() && !s.done && s.kind !== 'rest') h += '<button class="btn alt wide" id="cant">No puedo este día</button>';
-  return h + partyButton(s) + '</div></div>';
+  return h + partyButton(s) + '</div>';
 }
 function planned(d, s) {
   let h = ''; if (s.kind === 'rest') return (s.forge && !s.party && !s.hangover ? forgeView(s) : s.party || s.hangover ? '' : mates(s).map(mate).join('')) + `<p>${esc(fix(s.description))}</p>`;
@@ -48,14 +55,13 @@ function planned(d, s) {
 const ticks = id => { try { return JSON.parse(localStorage.getItem('reino:hecho:' + id)) || []; } catch { return []; } };
 const mate = m => `<div class="mate"><img src="${img(m[0])}" alt=""><span><b>${m[1]}</b>${m[2]}</span></div>`;
 function more(d, s) {
-  if (!d) return '<p class="soft dots">Cargando el detalle</p>';
-  let h = turns(d, s) ? '<button class="btn wide" id="fight" style="margin-top:18px">Ver el combate</button>' : ''; const goals = flat(d.steps, s.kind).filter(x => x.hard && x.pace), reps = (d.laps || []).filter(l => l.type === 'ACTIVE' && l.sec >= 60);
-  const sec = l => l.sec / l.m * 1000;
+  const v = view(s), wait = '<p class="soft dots">Cargando el detalle</p>';
+  if (v === 'cmp') return (echoable(s) ? '<h2>Los Ecos</h2><div id="echo"></div>' : '') + (!d ? wait : d.laps?.length ? `<h2>Vuelta a vuelta</h2><table><tr><th>Vuelta</th><th>Metros</th><th>Ritmo</th>${d.laps.some(l => l.flat) ? '<th>En llano</th>' : ''}<th>Pulso</th></tr>${d.laps.map(l => `<tr><td>${{ WARMUP: 'Calentar', ACTIVE: 'Serie', INTERVAL: 'Vuelta', RECOVERY: 'Trote', COOLDOWN: 'Soltar' }[l.type] || 'Vuelta'} ${l.n}</td><td>${num(l.m)}</td><td>${l.pace || ''}</td>${d.laps.some(l => l.flat) ? `<td>${l.flat || ''}</td>` : ''}<td>${l.hr || ''}</td></tr>`).join('')}</table>` : '<p class="soft">Esta carrera no tiene vueltas guardadas.</p>');
+  if (v === 'sum') return (!d ? wait : d.analysis ? `<h2>Lo que vio el coach</h2><div class="say"><img src="${img('owl')}" alt="">${coachText(d.analysis)}</div>` : '<button class="btn alt wide" id="ana" style="margin-top:18px">Pedir análisis al coach</button>') + medals(s) + (d && turns(d, s) ? '<button class="btn wide" id="fight" style="margin-top:18px">Ver el combate</button>' : '');
+  if (!d) return wait;
+  let h = ''; const goals = flat(d.steps, s.kind).filter(x => x.hard && x.pace), reps = (d.laps || []).filter(l => l.type === 'ACTIVE' && l.sec >= 60), sec = l => l.sec / l.m * 1000;
   if (goals.length && reps.length === goals.length) h += `${tip('series', 'Tus series', 'h2')}${line({ label: 'Ritmo de cada serie frente al objetivo', invert: true, dots: true, fmt: mmss, color: '#d9480f', band: goals[0].pace, points: reps.map((l, i) => ({ v: sec(l), l: (i + 1) + 'ª', tip: `Serie ${i + 1}: ${mmss(sec(l))} /km, pulso ${l.hr}, máximo ${l.max_hr}` })), hint: `Banda verde: objetivo de ${mmss(goals[0].pace[0])} a ${mmss(goals[0].pace[1])}. Más alto, más rápido.` })}`;
-  if (d.analysis) h += `<h2>Lo que vio el coach</h2><div class="say"><img src="${img('owl')}" alt="">${coachText(d.analysis)}</div>`; else h += '<button class="btn alt wide" id="ana" style="margin-top:18px">Pedir análisis al coach</button>';
-  h += '<div id="curves"></div>';
-  if (d.laps?.length) h += `<details><summary>Todas las vueltas</summary><table><tr><th>Vuelta</th><th>Metros</th><th>Ritmo</th><th>Pulso</th></tr>${d.laps.map(l => `<tr><td>${{ WARMUP: 'Calentar', ACTIVE: 'Serie', INTERVAL: 'Vuelta', RECOVERY: 'Trote', COOLDOWN: 'Soltar' }[l.type] || 'Vuelta'} ${l.n}</td><td>${num(l.m)}</td><td>${l.pace || ''}</td><td>${l.hr || ''}</td></tr>`).join('')}</table></details>`;
-  return h;
+  return h + '<div id="curves"></div>' + hillView(d.hills) + senseView(d.sensors);
 }
 // El analisis repite series y cifras que ya se ven arriba: se muestran las observaciones y el resto queda plegado.
 function coachText(raw) {
@@ -73,19 +79,20 @@ function curves(r, s) {
   const has = Object.keys(C).filter(k => r.points.some(p => p[k] != null)); if (!has.length) return ''; if (!has.includes(tab)) tab = has[0];
   const [t, f, o, id] = C[tab], slow = tab === 'pace' && r.points.some(p => p.pace > 420);
   const pts = r.points.map(p => ({ x: p.t, v: p[tab] != null && tab === 'pace' ? Math.min(p.pace, 420) : p[tab], l: mmss(p.t), tip: `Minuto ${mmss(p.t)}, ${f(p[tab])}` }));
-  return `${id ? tip(id, 'Minuto a minuto', 'h2') : '<h2>Minuto a minuto</h2>'}<div class="seg" role="group" aria-label="Curva">${has.map(k => `<button data-curve="${k}" aria-pressed="${k === tab}">${C[k][0]}</button>`).join('')}</div>${line({ label: t, points: pts, xl: 'time', h: 180, hint: 'Desliza el dedo por la curva.' + (slow ? ' Por debajo de 7:00 se dibuja plano.' : ''), ...o })}
+  return `${id ? tip(id, 'Minuto a minuto', 'h2') : '<h2>Minuto a minuto</h2>'}<div class="seg" role="group" aria-label="Curva">${has.map(k => `<button data-curve="${k}" aria-pressed="${k === tab}">${C[k][0]}</button>`).join('')}</div>${line({ label: t, points: pts, xl: 'time', h: 180, alt: r.points.filter(p => p.alt != null).map(p => ({ x: p.t, v: p.alt })), hint: 'Desliza el dedo por la curva.' + (r.points.some(p => p.alt != null) ? ' Al fondo, el perfil del terreno.' : '') + (slow ? ' Por debajo de 7:00 se dibuja plano.' : ''), ...o })}
   ${tip('zonas', 'Tiempo por zonas', 'h2')}${r.zones.map((z, i) => `<div class="zone"><span>${z.name} ${z.from ? (z.to > 900 ? z.from + '+' : z.from + '-' + (z.to - 1)) : '<' + z.to}</span><i style="width:${z.sec / mx * 100}%;background:${ZC[i]}"></i><span>${mmss(z.sec)}</span></div>`).join('')}<p class="soft">Zonas de tu coach, no las del reloj.</p>`;
 }
 export function bindDay(v, s) { perform(v);
   v.onclick = null; v.onchange = e => { const i = e.target.dataset?.mv; if (i == null) return; const l = new Set(ticks(s.id)); e.target.checked ? l.add(+i) : l.delete(+i); try { localStorage.setItem('reino:hecho:' + s.id, JSON.stringify([...l])); } catch { /* solo se pierde la marca */ } }; const a = s.activity, still = () => S.open === String(s.id) || S.open === s.id;
   bindParty(v, s); bindPact(v, s); bindAsk(v, s); bindSiege(v, s); bindEchoes(v, s);
+  const seg = $('.dseg', v); if (seg) seg.onclick = e => { const b = e.target.closest('[data-dsec]'); if (b && b.dataset.dsec !== view(s)) { const y = scrollY; S.dsec = b.dataset.dsec; history.replaceState({ ...history.state, dsec: S.dsec }, ''); render(true); scrollTo(0, Math.min(y, document.querySelector('.dseg').offsetTop)); } };
   const wire = () => { if (s.forge && !s.party && !s.hangover) bindForge(v, s, go); const t = a && turns(cached('session/' + s.id), s), g = $('#fight', v); if (g && t) g.onclick = () => duel(t, s); if (S.duel === s.id) { if (t) { S.duel = null; duel(t, s); } }
     const b = $('#ana', v); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Mirando tus vueltas…'; try { await api(`activity/${a.activity_id}/analysis`, { method: 'POST', timeout: 200000 }); await api('session/' + s.id); if (still()) render(true); } catch (e) { b.disabled = false; b.textContent = e.message + ' Reintentar'; } }; };
   const stream = () => { const box = $('#curves', v), p = 'reino/stream/' + a?.activity_id; if (!a || !box) return; const c = cached(p); const put = r => { const x = $('#curves', v); x.innerHTML = curves(r, s); x.onclick = e => { const b = e.target.closest('[data-curve]'); if (b) { tab = b.dataset.curve; put(r); } }; }; if (c) { put(c); return; }
     box.innerHTML = '<p class="soft dots">Trayendo las curvas de Garmin</p>'; api(p, { timeout: 60000 }).then(r => { if (still()) put(r); }).catch(e => { if (still()) $('#curves', v).innerHTML = `<p class="soft">Sin curvas: ${esc(e.message)}</p>`; }); };
   wire(); stream();
   const before = JSON.stringify(cached('session/' + s.id));
-  api('session/' + s.id).then(d => { if (still() && JSON.stringify(d) !== before) { $('#more', v).innerHTML = a ? more(d, s) : planned(d, s); wire(); stream(); } }).catch(e => { if (e.kind === 'auth') fail(e); else if (before === 'null' && still()) $('#more', v).innerHTML = `<p>${esc(e.message)}</p>`; });
+  api('session/' + s.id).then(d => { if (still() && JSON.stringify(d) !== before) { $('#more', v).innerHTML = a ? more(d, s) : planned(d, s); wire(); stream(); bindEchoes(v, s); } }).catch(e => { if (e.kind === 'auth') fail(e); else if (before === 'null' && still()) $('#more', v).innerHTML = `<p>${esc(e.message)}</p>`; });
   const on = (id, f) => { const b = $(id, v); if (b) b.onclick = f; };
   on('#shoe', () => pickShoe(a.activity_id)); on('#extra', () => go({ open: s.extra.id }));
   on('#talk', () => go({ tab: 'coach', open: null, draft: `Sobre el ${long(s.date)} (${fix(s.title)}): ` }));

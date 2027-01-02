@@ -19,7 +19,7 @@ FROM activities WHERE date IS NOT NULL"""
 
 def total(rows, nights):
     o = {k: 0 for k in ("km", "n", "h", "up", "beats", "litres", "kcal", "steps")}
-    hours, dow, days = [0] * 24, [0] * 7, defaultdict(float)
+    hours, dow, days, sports = [0] * 24, [0] * 7, defaultdict(float), defaultdict(lambda: [0, 0])
     for r in rows:
         s, km = r["s"] or 0, (r["m"] or 0) / 1000
         o["n"] += 1
@@ -34,8 +34,13 @@ def total(rows, nights):
             hours[int(r["at"][11:13])] += 1
         dow[date.fromisoformat(r["date"]).weekday()] += km
         days[r["date"]] += km
+        if km:
+            sports[r["t"]][0] += 1
+            sports[r["t"]][1] += km
     o = {k: round(v, 1) for k, v in o.items()}
-    o.update(hours=hours, dow=[round(x, 1) for x in dow], days={d: round(v, 1) for d, v in days.items()}, journey=reino.journey(o["km"]))
+    o.update(hours=hours, dow=[round(x, 1) for x in dow], days={d: round(v, 1) for d, v in days.items()}, journey=reino.journey(o["km"]),
+             longest=round(max(((r["m"] or 0) / 1000 for r in rows), default=0), 1), walked=sum(n["steps"] or 0 for n in nights),
+             sports=[[t, n, round(k, 1)] for t, (n, k) in sorted(sports.items(), key=lambda x: -x[1][1])])
     sleep = [n for n in nights if n["sleep"]]
     rhr = [n["rhr"] for n in nights if n["rhr"]]
     o["sleep"] = {"nights": len(sleep), "h": round(sum(n["sleep"] for n in sleep) / 3600), "deep": round(sum(n["deep"] or 0 for n in sleep) / 3600),
@@ -65,7 +70,7 @@ def fun():
     now = date.today().year
     with store.conn() as c:
         acts = c.execute(Q).fetchall()
-        nights = c.execute("SELECT date,sleep_duration_s sleep,deep_sleep_s deep,rem_sleep_s rem,resting_hr rhr FROM daily_metrics").fetchall()
+        nights = c.execute("SELECT date,sleep_duration_s sleep,deep_sleep_s deep,rem_sleep_s rem,resting_hr rhr,steps FROM daily_metrics").fetchall()
     ever = span(acts, nights, None, "all")
     out = {}
     for y in sorted({r["date"][:4] for r in acts} | {str(now)}, reverse=True):

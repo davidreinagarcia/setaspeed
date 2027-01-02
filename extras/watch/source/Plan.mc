@@ -89,6 +89,9 @@ module Plan {
 
     function receive(data as Dictionary) as Void {
         var q = Application.Storage.getValue("q");
+        if (data.hasKey("ns")) {
+            Application.Storage.setValue("ns", data["ns"] as Number);
+        }
         if (data.hasKey("retry")) { // sin movil o sin red: otra vez en una hora, y con el movil lejos ni enciende la radio
             Background.registerForTemporalEvent(new Time.Duration(HOUR));
             return;

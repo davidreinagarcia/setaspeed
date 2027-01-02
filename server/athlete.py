@@ -9,10 +9,12 @@ import time
 from datetime import date, timedelta
 
 import config
+import hills
 import planner
 import reino
 import store
 import workout
+import zonas
 
 REF = config.REFERENCES
 KNOW = config.KNOWLEDGE
@@ -21,6 +23,8 @@ TOPICS = {  # tema: (fichero, palabras que lo cargan solas)
     "lesiones_evidencia": (KNOW / "injury_illness.md", r"lesi|estr[eé]s|tibia|metatars|aquiles|rodilla|cadencia"),
     "carga": (KNOW / "load_and_injury.md", r"volumen|kil[oó]metros|par[oó]n|retomar|subir"),
     "intensidad": (KNOW / "intensity_and_sessions.md", r"umbral|vo2|zona|polariz|ritmo de"),
+    "datos": (KNOW / "data_to_decisions.md", r"eficien|desacople|stamina|aguante|impacto|zancada|t[eé]cnica|por qu[eé] no mejor|c[oó]mo mejor|qu[eé] me falta|estancad"),
+    "cuestas": (KNOW / "hills.md", r"cuesta|desnivel|subida|bajada|monta[ñn]a"),
     "periodizacion": (KNOW / "periodization_and_monitoring.md", r"bloque|periodiz|hrv|variabilidad|meses"),
     "taper_viaje_alcohol": (KNOW / "taper_travel_alcohol.md", r"taper|vuelo|viaj|jet|fiesta|alcohol|beb[ie]|copas|cerveza|resaca|nochevieja"),
     "fuerza_sin_gym": (KNOW / "strength_without_gym.md", r"fuerza|gym|gimnasio|pesas|en casa"),
@@ -43,8 +47,20 @@ def day(d):
     return f"{DOW[x.weekday()]} {d}"
 
 
+def zones():
+    """Pone al dia las zonas de pulso y ritmo. Si falla, siguen las que habia."""
+    try:
+        with store.conn() as c:
+            said = zonas.apply(c)
+        if said:
+            planner.log(f"zonas: {said}")
+    except Exception as e:  # noqa: BLE001
+        planner.log(f"zonas error: {e!r}")
+
+
 def refresh():
     """Trae de Garmin la noche de hoy si aun no esta. Como mucho cada 15 minutos, y nunca impide contestar."""
+    zones()
     with store.conn() as c:
         r = c.execute("SELECT sleep_duration_s FROM daily_metrics WHERE date=?", (date.today().isoformat(),)).fetchone()
     with SYNC_LOCK:
@@ -109,7 +125,8 @@ def signals(c):
         red += avg < 6.5
         out.append(f"Sueño: ultima noche registrada {n[-1]['s'] / 3600:.1f} h ({n[-1]['date']}), media de 3 noches {avg:.1f} h" + (": POCO" if avg < 6.5 else ""))
     if not drunk and (not rows or rows[-1]["date"] != t.isoformat() or not rows[-1]["s"]):
-        out.append("OJO: la noche de hoy aun no ha llegado del reloj; no la inventes ni la des por mala")
+        import watch_night
+        out.append(watch_night.line(c) or "OJO: la noche de hoy aun no ha llegado del reloj; no la inventes ni la des por mala")
     return out, red
 
 
@@ -121,30 +138,24 @@ def quality_done(c, r):
         return None
     goal = [s for s in reino.flat_steps(json.loads(p["steps_json"]) if p["steps_json"] else workout.infer(p["kind"], p["title"]), p["kind"]) if s["hard"] and s["pace"]] if p else []
     g = f" (objetivo {mm(goal[0]['pace'][0])}-{mm(goal[0]['pace'][1])})" if goal else ""
-    return f"{day(r['date'])} {p['title'] if p else 'series'}: " + ", ".join(mm(1000 / x["averageSpeed"]) for x in reps[:12]) + g + f", FC max por serie {', '.join(str(round(x.get('maxHR') or 0)) for x in reps[:12])}"
+    return f"{day(r['date'])} {p['title'] if p else 'series'}: " + ", ".join(mm(1000 / x["averageSpeed"]) + hills.lap_note(x) for x in reps[:12]) + g + f", FC max por serie {', '.join(str(round(x.get('maxHR') or 0)) for x in reps[:12])}"
 
 
-def paces(m):
+def paces(m, five=None, lt=None, pulse=""):
     """Ritmos de hoy. Umbral del reloj; VO2max desde el 5K previsto; 10K actual y objetivo por separado."""
     out, p = [], m.get("pred") or {}
     sec = lambda x: sum(int(v) * 60 ** i for i, v in enumerate(reversed(x.split(":"))))  # noqa: E731
-    if m.get("lt_pace"):
-        t = sec(m["lt_pace"])
-        out.append(f"umbral {mm(t)}-{mm(t + 7)}/km (umbral del reloj {m['lt_pace']} a {m.get('lt_hr')} ppm)")
+    if lt or m.get("lt_pace"):
+        t = lt or sec(m["lt_pace"])
+        out.append(f"umbral {mm(t)}-{mm(t + 7)}/km")
+    out += [pulse] if pulse else []
     if p.get("5k") and p.get("10k"):
-        f, k = sec(p["5k"]), sec(p["10k"])
-        out.append(f"VO2max {mm(f / 5 - 2)}-{mm(f / 5 + 4)}/km (5K previsto {p['5k']})")
+        f, k = five[0] if five and five[0] else sec(p["5k"]), sec(p["10k"])
+        out.append(f"VO2max {mm(f / 5 - 2)}-{mm(f / 5 + 4)}/km (5K en {mm(f)}, {five[1] if five else 'prediccion del reloj'})")
         out.append(f"10K hoy {mm(k / 10)}/km ({p['10k']}), objetivo {mm(config.GOAL_10K_S / 10)}/km ({mm(config.GOAL_10K_S)})")
         eq = riegel(f, 5, 10)
-        out.append(f"su 5K previsto equivale a un 10K de {mm(eq)}; el previsto es {p['10k']}" + (": el limitante es la RESISTENCIA (volumen constante y umbral), no la velocidad" if k - eq > 40 else ": perfil equilibrado"))
+        out.append(f"ese 5K equivale a un 10K de {mm(eq)}; el previsto es {p['10k']}" + (": el limitante es la RESISTENCIA (volumen constante y umbral), no la velocidad" if k - eq > 40 else ": perfil equilibrado"))
     return out
-
-
-def limits_line(c):
-    import generator
-    lng, wk = generator.limits(c, date.today())
-    ok = planner.two_quality(c)
-    return f"tirada hasta {lng} km, semana hasta {wk} km. Segunda calidad por semana: {'permitida si recupera bien' if ok else 'NO, primero cuatro semanas seguidas de 35 km o mas'}"
 
 
 def plan_lines(c, a, b, detail=False):
@@ -183,19 +194,30 @@ def sim_line(c, start, end):
             + ("" if late or b <= last else f" o dejala para mas tarde, sin pasar del {day(b.isoformat())}, si encaja mejor con la descarga"))
 
 
+def mini(c, m):
+    """Lo justo para el resumen del dia: unos 600 tokens."""
+    import pmc
+    t = date.today()
+    ev = c.execute("SELECT date,title FROM plan_sessions WHERE date>=? AND status!='skipped' AND (kind IN ('test','race') OR title LIKE 'Vuelo%') ORDER BY date LIMIT 3", (t.isoformat(),)).fetchall()
+    L = [f"HOY: {day(t.isoformat())}", "RECUPERACION:"] + ["- " + x for x in signals(c)[0]] + ["FORMA Y FATIGA:"] + ["- " + x for x in pmc.lines(c)[:1]] + ["RITMOS DE HOY:"] + ["- " + x for x in paces(m, pulse=zonas.line(c))]
+    L += ["SEMANAS (lunes: km, salidas, mas larga): " + "; ".join(f"{k:%d/%m}: {km:.0f}, {n}, {lg:.0f}" for k, km, n, lg in weeks(c, 5)) + " (la ultima esta en curso)",
+          "ULTIMAS CARRERAS: " + "; ".join(f"{day(r['date'])} {r['km']:.1f} km a {mm(r['s'] / r['km'])}, FC {r['hr']}" for r in runs(c, 14)[-4:]),
+          "HITOS: " + ("; ".join(f"{day(r['date'])} {r['title']}" for r in ev) or "ninguno"), "PLAN:"] + plan_lines(c, t, t + timedelta(days=2), {t.isoformat()})
+    return "\n".join(L)
+
+
 def brief(c, m, detail=()):
     """Unos 2.500 tokens con lo que decide cualquier respuesta."""
+    import estado
     import lead
+    import pmc
+    import sensors
     import undo
     t = date.today()
     sig, red = signals(c)
     rr = runs(c, 45)
-    kinds = {r["date"]: r["kind"] for r in c.execute("SELECT date,kind FROM plan_sessions WHERE status!='skipped' AND kind NOT LIKE 'gym%' AND kind!='rest' AND date>=?", ((t - timedelta(days=45)).isoformat(),))}
-    easy = [r for r in rr if kinds.get(r["date"]) not in workout.QUALITY and r["hr"] and not quality_done(c, r)]
-    hot = [r for r in easy[-10:] if r["hr"] > reino.EASY_HR_MAX]
     ww = weeks(c, 9)
-    full = [w[1] for w in ww[-5:-1]]
-    qs = [x for x in (quality_done(c, r) for r in rr) if x][-3:]
+    qs = [x for x in (quality_done(c, r) for r in rr) if x][-2:]
     ev = c.execute("SELECT date,title FROM plan_sessions WHERE date>=? AND status!='skipped' AND (kind IN ('test','race') OR title LIKE 'Vuelo%') ORDER BY date LIMIT 4", (t.isoformat(),)).fetchall()
     blocks = [f"{b['start_date']} a {b['end_date']}: {b['reason']}" for b in planner.blocks_all(c) if b["end_date"] >= t.isoformat()]
     later = c.execute("SELECT date,kind,title,km_target FROM plan_sessions WHERE date>? AND status!='skipped' ORDER BY date", ((t + timedelta(days=14)).isoformat(),)).fetchall()
@@ -206,31 +228,32 @@ def brief(c, m, detail=()):
         w[0] += r["km_target"] or 0
         if r["kind"] in workout.QUALITY | {"long"}:
             w[1].append(f"{DOW[d.weekday()]} {r['title']}")
-    L = ["RECUPERACION (" + ("sin señales de freno" if not red else f"{red} señal{'es' if red > 1 else ''} de freno") + "):"] + ["- " + x for x in sig]
-    L += ["RITMOS DE HOY:"] + ["- " + x for x in paces(m)]
+    L = ["MARCO (calculado; es tu punto de partida, no una orden):"] + ["- " + x for x in estado.marco(c, m)]
+    bad = estado.audita(c, c.execute("SELECT * FROM plan_sessions").fetchall())
+    L += ["AUDITOR del plan actual: " + ("; ".join(x[1] for x in bad.values()) or "sin pegas")]
+    L += ["RECUPERACION (" + ("sin señales de freno" if not red else f"{red} señal{'es' if red > 1 else ''} de freno") + "):"] + ["- " + x for x in sig]
+    L += ["FORMA Y FATIGA (modelo por pulso, solo contexto): " + "; ".join(pmc.lines(c)[:1])]
+    more = sensors.lines(c)
+    L += ["SENSORES DEL RELOJ (contexto, no ordenes):"] + ["- " + x for x in more] if more else []
+    L += ["RITMOS DE HOY:"] + ["- " + x for x in paces(m, estado.five(c, m), zonas.at(c)["pace"], zonas.line(c))]
     L += ["SEMANAS (lunes: km, salidas, mas larga): " + "; ".join(f"{k:%d/%m}: {km:.0f}, {n}, {lg:.0f}" for k, km, n, lg in ww) + " (la ultima esta en curso)",
-          f"Media de las 4 ultimas completas {st.mean(full):.0f} km, entre {min(full):.0f} y {max(full):.0f}" + (": VOLUMEN IRREGULAR, la constancia es lo primero" if max(full) > 1.5 * max(min(full), 1) else ""),
-          "TOPES: " + limits_line(c),
-          "ULTIMAS CARRERAS: " + "; ".join(f"{day(r['date'])} {r['km']:.1f} km a {mm(r['s'] / r['km'])}, FC {r['hr']}" for r in rr[-7:]),
-          f"RODAJES SUAVES pasados de {reino.EASY_HR_MAX} ppm: {len(hot)} de los ultimos {len(easy[-10:])}"]
+          "ULTIMAS CARRERAS: " + "; ".join(f"{day(r['date'])} {r['km']:.1f} km a {mm(r['s'] / r['km'])}, FC {r['hr']}{hills.gain_note(reino.laps_of(r['laps']), r['km'])}" for r in rr[-7:])]
+    up = hills.text(hills.get(c, rr[-1]["activity_id"])) if rr and rr[-1]["date"] >= (t - timedelta(days=3)).isoformat() else ""
+    L += [f"CUESTAS de la ultima carrera: {up}"] if up else []
     L += ["ULTIMAS CALIDADES:"] + ["- " + x for x in qs] if qs else []
     L += ["HITOS: " + ("; ".join(f"{day(r['date'])} {r['title']} (en {(date.fromisoformat(r['date']) - t).days} dias)" for r in ev) or "ninguno"),
           "CARRERA SIMULADA (proximas 6 semanas): " + sim_line(c, t, t + timedelta(days=42)),
-          "LINEA TEMPORAL (6 semanas atras y 5 por delante; tras una fiesta el plan ya esta recolocado por codigo):"] + ["- " + x for x in lead.timeline(c) or ["nada especial"]] + [
+          "LINEA TEMPORAL (6 semanas atras; lo que viene, en HITOS; tras una fiesta el plan ya esta recolocado por codigo):"] + ["- " + x for x in lead.timeline(c, True) or ["nada especial"]] + [
           "DIAS BLOQUEADOS: " + ("; ".join(blocks) or "ninguno"),
-          "LO QUE ATLETA HA PEDIDO RECORDAR (manda): " + ("; ".join(f"[{p['id']}, dicho el {(p['at'] or '')[:10]}] {p['text']}" for p in planner.prefs(c)) or "nada"),
           "CAMBIOS RECIENTES (del ultimo al mas viejo): " + (" || ".join(undo.lines(c)) or "ninguno"),
           "PLAN DE HOY A 14 DIAS:"] + plan_lines(c, t, t + timedelta(days=14), detail)
-    warn = [f"sem {k:%d/%m}: {km:.0f} km cuando viene de {b:.0f}" for k, km, b in lead.jumps(c)]
-    if warn:
-        L.append("SALTOS DE VOLUMEN EN EL PLAN (arreglalos si no tienen motivo): " + "; ".join(warn))
-    L += ["DESPUES (km previstos y sesiones clave): " + "; ".join(f"sem {k:%d/%m}: {v[0]:.0f} km, {', '.join(v[1]) or 'sin calidad'}" for k, v in sorted(wk.items()))]
+    L += ["DESPUES (km previstos y sesiones clave): " + "; ".join(f"sem {k:%d/%m}: {v[0]:.0f} km, {', '.join(v[1]) or 'sin calidad'}" for k, v in sorted(wk.items()) if v[0] or v[1])]
     return "\n".join(L)
 
 
 MENU = """DATOS A PETICION: si te falta algo de verdad para decidir, responde SOLO {"need":[...]} y te lo traigo (una vez, 4 cosas como mucho). Catalogo:
 "entreno:YYYY-MM-DD" (vueltas, pulso y analisis de ese dia) | "sesion:ID" (descripcion completa) | "plan" (dias 15 a 70 con ids, necesario para tocarlos) | "historial" (16 semanas) | "salud" (28 noches)
-| "tema:""" + "\" | \"tema:".join(TOPICS) + '"'
+| "memo:carpeta/nombre" (detalle de la libreta) | "tema:""" + "\" | \"tema:".join(TOPICS) + '"'
 
 
 def topic(k):
@@ -309,6 +332,9 @@ def fetch(c, needs):
         k, _, v = n.partition(":")
         if k == "tema":
             out.append(topic(v))
+        elif k == "memo":
+            import memo
+            out.append(memo.get(v))
         elif k == "plan":
             out.append("PLAN DIAS 15 A 70:\n" + "\n".join(plan_lines(c, t + timedelta(days=15), t + timedelta(days=planner.HORIZON_DAYS))))
         elif k == "sesion" and v.isdigit():
@@ -320,9 +346,9 @@ def fetch(c, needs):
             out.append("28 NOCHES (HRV, FC reposo, horas): " + "; ".join(f"{r[0][5:]}: {r[1] or '-'}, {r[2] or '-'}, {(r[3] or 0) / 3600:.1f}" for r in c.execute(
                 "SELECT date,hrv_last_night_avg,resting_hr,sleep_duration_s FROM daily_metrics WHERE date>=? ORDER BY date", ((t - timedelta(days=28)).isoformat(),))))
         elif k == "entreno":
-            for r in c.execute("SELECT name,distance_meters/1000.0 km,duration_seconds s,avg_heart_rate hr,lap_splits_json laps,analysis FROM activities WHERE date=?", (v,)).fetchall():
-                laps = "; ".join(f"{x.get('intensityType')} {round(x.get('distance') or 0)} m a {mm(1000 / x['averageSpeed'])} FC {round(x.get('averageHR') or 0)}/{round(x.get('maxHR') or 0)}" for x in reino.laps_of(r["laps"]) if x.get("averageSpeed"))
-                out.append(f"ENTRENO {v} {r['name']}: {r['km'] or 0:.1f} km, {(r['s'] or 0) / 60:.0f} min, FC {r['hr']}. Vueltas: {laps[:2500]}\nAnalisis: {(r['analysis'] or 'sin analizar')[:900]}")
+            for r in c.execute("SELECT activity_id,name,distance_meters/1000.0 km,duration_seconds s,avg_heart_rate hr,lap_splits_json laps,analysis FROM activities WHERE date=?", (v,)).fetchall():
+                laps = "; ".join(f"{x.get('intensityType')} {round(x.get('distance') or 0)} m a {mm(1000 / x['averageSpeed'])}{hills.lap_note(x)} FC {round(x.get('averageHR') or 0)}/{round(x.get('maxHR') or 0)}" for x in reino.laps_of(r["laps"]) if x.get("averageSpeed"))
+                out.append(f"ENTRENO {v} {r['name']}: {r['km'] or 0:.1f} km, {(r['s'] or 0) / 60:.0f} min, FC {r['hr']}. {hills.text(hills.get(c, r['activity_id']))} Vueltas: {laps[:2500]}\nAnalisis: {(r['analysis'] or 'sin analizar')[:900]}")
         else:
             out.append(f"{n}: no esta en el catalogo")
     return "\n\n".join(out) or "sin datos"

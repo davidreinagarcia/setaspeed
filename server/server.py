@@ -8,23 +8,28 @@ from datetime import date, timedelta
 
 from flask import Flask, jsonify, request, send_from_directory
 
+import athlete
 import coach
 import config
 import scheduler
 import generator
 import garmin_ops as g
 import pact
+import pmc  # noqa: F401  (registra su ruta en reino.bp)
+import comida
 import forge
 import overload
 import party
 import echoes  # noqa: F401  (registra su ruta en reino.bp)
 import fun
 import watch
+import watch_night
 import planner
 import reino
 import shoes  # noqa: F401  (registra sus rutas en reino.bp)
 import siege
 import store
+import zonas
 
 app = Flask(__name__)
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -36,17 +41,27 @@ pact.init()
 siege.init()
 overload.init()
 party.init()
+watch_night.init()
 app.register_blueprint(reino.bp)
 app.register_blueprint(overload.bp)
 app.register_blueprint(party.bp)
 app.register_blueprint(watch.bp)
+app.register_blueprint(watch_night.bp)
 app.register_blueprint(fun.bp)
 LOCK = threading.Lock()
+ZONES_AT = {"at": 0}
+
+
+@app.before_request
+def zones_up_to_date():
+    if time.time() - ZONES_AT["at"] > 3600:
+        ZONES_AT["at"] = time.time()
+        athlete.zones()
 
 
 @app.before_request
 def guard():
-    if request.method == "GET" and request.path == PUBLIC:
+    if request.method == "GET" and request.path == PUBLIC or request.path == watch_night.PATH:  # la noche lleva su propia clave
         return None
     if config.PASSWORD:
         a = request.authorization
@@ -84,7 +99,8 @@ RUN_KINDS = {"threshold", "vo2max", "race_pace", "aerobic", "easy", "long", "tes
 def pace_txt(sec_per_km):
     if not sec_per_km:
         return None
-    return f"{int(sec_per_km // 60)}:{int(round(sec_per_km % 60)):02d}"
+    s = round(sec_per_km)
+    return f"{s // 60}:{s % 60:02d}"
 
 
 def activity_for(c, d):
@@ -106,7 +122,7 @@ def row_out(c, r):
     act = activity_for(c, r["date"]) if r["kind"] in RUN_KINDS and r["date"] <= date.today().isoformat() else None
     d["activity"] = act
     d["done"] = bool(act) or r["status"] == "done"
-    return party.attach(c, r, siege.attach(c, r, forge.attach(c, r, pact.attach(c, r, reino.decorate(c, r, d)))))
+    return comida.attach(c, r, party.attach(c, r, siege.attach(c, r, forge.attach(c, r, pact.attach(c, r, reino.decorate(c, r, d))))))
 
 
 @app.get("/api/entreno/health")
@@ -149,17 +165,22 @@ def session(sid):
             if not r:
                 return jsonify(error="no existe"), 404
             out = row_out(c, r)
-            out["steps"] = json.loads(r["steps_json"]) if r["steps_json"] else None
+            out["steps"] = zonas.fresh(json.loads(r["steps_json"]), zonas.at(c, min(r["date"], date.today().isoformat()))) if r["steps_json"] else None
         act = out["activity"]
         if act:
-            row = c.execute("SELECT lap_splits_json FROM activities WHERE activity_id=?", (act["activity_id"],)).fetchone()
+            row = c.execute("SELECT lap_splits_json,raw_json,activity_id,avg_heart_rate FROM activities WHERE activity_id=?", (act["activity_id"],)).fetchone()
+            import sensors
+            import hills
+            out["hills"] = hills.get(c, act["activity_id"])
+            out["sensors"] = sensors.one(c, row, sensors.threshold(c))
             laps = []
             try:
                 for i, lp in enumerate(json.loads(row[0] or "{}").get("lapDTOs", []), 1):
                     sp = lp.get("averageSpeed") or 0
                     laps.append({"n": i, "m": round(lp.get("distance") or 0), "sec": round(lp.get("duration") or 0),
                                  "pace": pace_txt(1000 / sp) if sp else None, "hr": round(lp.get("averageHR") or 0),
-                                 "max_hr": round(lp.get("maxHR") or 0), "type": lp.get("intensityType")})
+                                 "max_hr": round(lp.get("maxHR") or 0), "type": lp.get("intensityType"),
+                                 "flat": pace_txt(hills.lap_pace(lp)) if hills.lap_note(lp) else None, "up": round((lp.get("elevationGain") or 0) - (lp.get("elevationLoss") or 0))})
             except Exception:  # noqa: BLE001
                 pass
             out["laps"] = laps

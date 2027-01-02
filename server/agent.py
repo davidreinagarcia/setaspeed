@@ -20,14 +20,14 @@ def _run(args, stdin, timeout, cwd):
     return p.stdout.strip()
 
 
-def ask(prompt, system, kind, timeout=300):
+def ask(prompt, system, kind, timeout=300, effort=None):
     prompt, system = config.personalize(prompt), config.personalize(system)
     model = config.AGENT_MODEL
     with tempfile.TemporaryDirectory() as tmp:  # carpeta vacia: ningun CLAUDE.md ni AGENTS.md se cuela
         if config.AGENT_PRESET == "claude":
             out = json.loads(_run(["claude", "-p", "--output-format", "json", "--tools", "", "--system-prompt", system, "--setting-sources", "",
                                    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-session-persistence"]
-                                  + (["--model", model] if model else []), prompt, timeout, tmp))
+                                  + (["--effort", effort] if effort else []) + (["--model", model] if model else []), prompt, timeout, tmp))
             _note(kind, out)
             return (out.get("result") or "").strip()
         both = f"{system}\n\n---\n\n{prompt}"

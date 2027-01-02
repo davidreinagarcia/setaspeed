@@ -15,6 +15,7 @@ from flask import Blueprint, jsonify, request
 import athlete
 import coach
 import config
+import hills
 import party
 import planner
 import reino
@@ -41,7 +42,7 @@ def init():
 
 def assess(c, day):
     """(puntos, motivos) de lo corrido ese dia frente a lo previsto. Tests y carreras no cuentan: ahi se va a tope."""
-    acts = c.execute("SELECT distance_meters/1000.0 km,avg_heart_rate hr,training_load tl,lap_splits_json laps FROM activities "
+    acts = c.execute("SELECT activity_id,distance_meters/1000.0 km,avg_heart_rate hr,training_load tl,lap_splits_json laps FROM activities "
                      "WHERE date=? AND activity_type LIKE '%running%' ORDER BY training_load DESC", (day,)).fetchall()
     if not acts:
         return 0, []
@@ -62,15 +63,16 @@ def assess(c, day):
         why.append(f"{km:.1f} km en vez de {goal_km:g}")
     q = next((p for p in plan if p["kind"] in workout.QUALITY), None)
     if not q:
-        if a["hr"] and a["hr"] >= reino.EASY_HR_MAX + 5:
-            pts += 2 if a["hr"] >= reino.EASY_HR_MAX + 10 else 1
-            why.append(f"pulso medio {a['hr']:.0f}, y el tope de un suave es {reino.EASY_HR_MAX}")
+        hr = hills.fair(a["hr"], hills.get(c, a["activity_id"]))
+        if hr and hr >= reino.EASY_HR_MAX + 5:
+            pts += 2 if hr >= reino.EASY_HR_MAX + 10 else 1
+            why.append(f"pulso medio {hr:.0f}{' ya descontadas las cuestas' if hr < a['hr'] else ''}, y el tope de un suave es {reino.EASY_HR_MAX}")
         return pts, why
     steps = json.loads(q["steps_json"]) if q["steps_json"] else workout.infer(q["kind"], q["title"])
     goals = [s for s in reino.flat_steps(steps, q["kind"]) if s["hard"] and s["pace"]]
     reps = [x for x in reino.laps_of(a["laps"]) if x.get("intensityType") in ("ACTIVE", "INTERVAL") and (x.get("averageSpeed") or 0) > 0 and (x.get("duration") or 0) >= 60]
     if goals and len(goals) == len(reps):
-        fast = [max(0, s["pace"][0] - 1000 / x["averageSpeed"]) for s, x in zip(goals, reps)]
+        fast = [max(0, s["pace"][0] - hills.near(x, *s["pace"])) for s, x in zip(goals, reps)]
         if st.mean(fast) >= 8:
             pts += 1
             why.append(f"series de media {st.mean(fast):.0f} s/km mas rapidas que el limite pedido")
@@ -118,21 +120,23 @@ def _sum(rows, a, b):
     return km, mins, q, hard
 
 
-def guard(c, rows, touched, out):
-    """Lo justo y solo hacia abajo."""
+def guard(c, rows, touched, out, free=None):
+    """Lo justo y solo hacia abajo. free: id del test que el coach si puede retrasar."""
     before = {r["id"]: dict(r) for r in c.execute("SELECT * FROM plan_sessions WHERE date>=?", (date.today().isoformat(),))}
     a, b = date.today().isoformat(), (date.today() + timedelta(days=DAYS)).isoformat()
     errs, days = [], set()
     for i in touched:
         o, n = before.get(i), rows[i]
         for r in filter(None, (o, n)):
-            if r["kind"] != "rest" and not a <= r["date"] <= b:
+            if r["kind"] != "rest" and i != free and not a <= r["date"] <= b:
                 errs.append(f"'{r['title']}' ({r['date']}) queda fuera de los proximos {DAYS} dias: no la toques")
-            if r["kind"] in ("test", "race") or r["title"].startswith("Vuelo"):
+            if r["kind"] in ("test", "race") and i != free or r["title"].startswith("Vuelo"):
                 errs.append(f"'{r['title']}' no se toca aqui")
             if r["kind"] != "rest":
                 days.add(r["date"])
-    if len(days) > MAX_TOUCHED:
+    if free in touched and rows[free]["status"] != "skipped" and not before[free]["date"] <= rows[free]["date"] <= (date.fromisoformat(before[free]["date"]) + timedelta(days=ROOM)).isoformat():
+        errs.append(f"'{before[free]['title']}' solo se puede retrasar, y {ROOM} dias como mucho")
+    if len(days) > MAX_TOUCHED + 2 * (free in touched):
         errs.append(f"tocas {len(days)} dias: cambia {MAX_TOUCHED} como mucho, solo lo imprescindible")
     if any(x.get("op") == "update" and not x.get("spec") and before.get(x.get("id"), {}).get("kind") in workout.QUALITY for x in out.get("ops") or []):
         errs.append("una sesion de calidad no se retoca con update sin spec (el reloj no se enteraria)")
@@ -153,22 +157,29 @@ TU TAREA: decide si hay que reajustar los proximos dias para el estado en que se
 - Si el plan ya deja margen de sobra (descanso o suave corto antes de lo proximo exigente), deja ops vacio y dilo. No cambies por cambiar ni como castigo.
 - Con varias palizas seguidas, retrasar la calidad un dia no basta: lo normal es que esa semana ya no lleve nada fuerte.
 - Lo que digas y lo que ponga el plan tienen que ser lo mismo (el reloj solo ve el plan): si una sesion va sin rectas o mas corta, cambia su linea.
-- Solo puedes aflojar: ni mas km, ni mas minutos, ni mas calidad que ahora. Solo los proximos {days} dias y {n} dias tocados como mucho. Tests, carreras y vuelos, intactos. Sin override.
-- Lo que ATLETA haya decidido hacer o pedido recordar manda: no le quites un plan suyo; si te preocupa, haz esa sesion mas corta o mas suave.
+- Solo puedes aflojar: ni mas km, ni mas minutos, ni mas calidad que ahora. Solo los proximos {days} dias y {n} dias tocados como mucho. Tests, carreras y vuelos, intactos (salvo lo que ponga en ADEMAS). Sin override.
+- Lo que ATLETA haya decidido hacer o este en la LIBRETA manda: no le quites un plan suyo; si te preocupa, haz esa sesion mas corta o mas suave.
 RESPUESTA: entre 50 y 110 palabras. Que se paso y por que importa, con uno o dos numeros; que has cambiado y por que basta con eso; que vigilar antes de la proxima exigente. Si has cambiado algo, acaba diciendo que si lo quiere como estaba te lo diga.
-Un gruñido con gracia al principio esta bien (mood "enfado") si cambias algo; si hay dolor o señales malas del cuerpo, cero broma. No felicites por ir mas rapido de lo pedido."""
+Si se paso sin hacerte caso, picate al principio con tu VOZ (mood "enfado" si cambias algo); si hay dolor o señales malas del cuerpo, cero broma. No felicites por ir mas rapido de lo pedido."""
 
 
 def key_event(c, score, signs):
-    """El test o carrera que merece una propuesta, o None. Exigente a proposito: tiene que salir muy pocas veces."""
+    """El test o carrera al que afecta, o None. Con FECHA FIJA es exigente a proposito (es una propuesta a ATLETA y tiene que salir pocas veces); sin fecha, basta una paliza clara."""
+    import estado
+    t = date.today()
+    ev = c.execute("SELECT * FROM plan_sessions WHERE kind IN ('test','race') AND status NOT IN ('skipped','done') AND date>=? AND date<=? ORDER BY date LIMIT 1",
+                   (t.isoformat(), (t + timedelta(days=NEAR)).isoformat())).fetchone()
+    if not ev or score < TRIGGER and not signs:
+        return None
+    if ev["date"] not in estado.fijas():
+        return ev
     if score < HUGE and not (score >= TRIGGER and signs):
         return None
-    t = date.today()
-    if c.execute("SELECT 1 FROM proposals WHERE at>=datetime('now',?)", (f"-{QUIET} days",)).fetchone():
-        return None
-    return c.execute("SELECT * FROM plan_sessions WHERE kind IN ('test','race') AND status NOT IN ('skipped','done') AND date>=? AND date<=? ORDER BY date LIMIT 1",
-                     (t.isoformat(), (t + timedelta(days=NEAR)).isoformat())).fetchone()
+    return None if c.execute("SELECT 1 FROM proposals WHERE at>=datetime('now',?)", (f"-{QUIET} days",)).fetchone() else ev
 
+
+MOVE = """
+ADEMAS: '{title}' (id {id}, {day}) esta demasiado cerca y no tiene fecha comprometida. Si de verdad llegaria mal, retrasalo tu en "ops" entre 2 y {room} dias (hasta el {last}) con descanso o suave en su sitio, y cuentaselo como hecho, sin preguntarle. Si llega bien con lo ya aflojado, dejalo."""
 
 PROPOSE = """
 ADEMAS: '{title}' (id {id}, {day}) esta demasiado cerca. En "ops" no puedes tocarlo, pero puedes PROPONER un cambio que ATLETA aprueba o rechaza en la app.
@@ -277,14 +288,16 @@ def adjust(day, stage, score, why, signs):
     prev = [f"{athlete.day(d)} ({'; '.join(w)})" for d, (n, w) in prev if n >= WATCH]
     if prev:
         event += f"\nY NO ES LA PRIMERA: en los 6 dias anteriores tambien se paso: {' | '.join(prev)}. Cuenta la fatiga sumada, no solo la de {when}."
-    last = {}
+    import estado
+    last, got, pinned = {}, {}, bool(ev and ev["date"] in estado.fijas())
     if ev:
-        event += PROPOSE.format(title=ev["title"], id=ev["id"], day=athlete.day(ev["date"]), room=ROOM, last=(date.fromisoformat(ev["date"]) + timedelta(days=ROOM)).isoformat())
+        event += (PROPOSE if pinned else MOVE).format(title=ev["title"], id=ev["id"], day=athlete.day(ev["date"]), room=ROOM, last=(date.fromisoformat(ev["date"]) + timedelta(days=ROOM)).isoformat())
 
     def limits(c, rows, touched, out):
-        last["p"], errs = check_proposal(c, ev, out) if ev else (None, [])
-        return guard(c, rows, touched, out) + errs
-    text, changes, mood = coach.think(coach.chat_prompt("", coach.history(6), event), limits)
+        last["p"], errs = check_proposal(c, ev, out) if pinned else (None, [])
+        return guard(c, rows, touched, out, ev["id"] if ev and not pinned else None) + errs
+    text, changes, mood = coach.think(coach.chat_prompt("", coach.history(6), event + (coach.STATUS if stage == "manana" else "")), limits, got, "reajuste")
+    coach.keep_status(got)
     if not text:
         return None
     if last.get("p"):

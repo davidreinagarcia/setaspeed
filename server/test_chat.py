@@ -11,6 +11,7 @@ store.DB = os.path.join(tempfile.mkdtemp(), "c.db")
 store.init()
 import athlete  # noqa: E402
 import coach  # noqa: E402
+import memo  # noqa: E402
 import party  # noqa: E402
 import planner  # noqa: E402
 
@@ -19,6 +20,7 @@ party.init()
 D = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
 MON = 7 - date.today().weekday() + 28   # un lunes lejano
 SPEC = {"kind": "easy", "km": 6, "note": "Con una amiga."}
+memo.ROOT = memo.Path(tempfile.mkdtemp())
 
 
 class T(unittest.TestCase):
@@ -29,7 +31,7 @@ class T(unittest.TestCase):
         coach.chat_prompt = lambda m, h: "P"
         athlete.refresh = lambda: None
         with store.conn() as c:
-            c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(date,name,distance_meters,avg_heart_rate,training_load)")
+            c.execute("DROP TABLE IF EXISTS activities"); c.execute("CREATE TABLE activities(activity_id,name,date,activity_type,duration_seconds,distance_meters,avg_heart_rate,max_heart_rate,training_load,lap_splits_json,training_effect_label,raw_json,analysis,analyzed_at)")
             c.execute("DROP TABLE IF EXISTS daily_metrics"); c.execute("CREATE TABLE daily_metrics(date,hrv_last_night_avg,sleep_score,resting_hr,readiness_score)")
             for t in ("plan_sessions", "chat_messages", "chat_prefs"):
                 c.execute(f"DELETE FROM {t}")
@@ -39,7 +41,7 @@ class T(unittest.TestCase):
 
     def run_chat(self, *answers):
         it = iter(answers)
-        coach.ask = lambda p, s, timeout=0: self.asked.append(p) or json.dumps(next(it))
+        coach.ask = lambda p, s, *a: self.asked.append(p) or json.dumps(next(it))
         return coach.chat("hoy corro con una amiga", [])
 
     def rows(self):
@@ -111,15 +113,7 @@ class T(unittest.TestCase):
         self.run_chat({"reply": "Hecho", "ops": [{"op": "move", "id": 2, "to": D(3)}]})
         self.assertEqual((self.rows()[2]["date"], self.rows()[3]["status"]), (D(3), "skipped"))
 
-    def test_memory_and_newlines(self):
-        self.run_chat({"reply": "Vale", "remember": ["Su voluntad va por delante"]})
-        with store.conn() as c:
-            p = planner.prefs(c)
-            self.assertIn("Su voluntad", planner.context(c, {"start_date": "", "end_date": "", "reason": ""}))
-        self.assertEqual(len(p), 1)
-        self.run_chat({"reply": "Vale", "forget": [p[0]["id"]]})
-        with store.conn() as c:
-            self.assertEqual(planner.prefs(c), [])
+    def test_newlines(self):
         self.assertEqual(coach.parse('{"reply":"uno\ndos"}')["reply"], "uno\ndos")
 
     def test_fetch_then_answer(self):
@@ -142,6 +136,43 @@ class T(unittest.TestCase):
         coach.recover()
         coach.recover()
         self.assertEqual([m["role"] for m in coach.history()], ["user", "coach"])
+
+
+class Frugal(unittest.TestCase):
+    def test_one_core_for_every_job(self):
+        """Un solo sistema para todo: si alguien vuelve a hacer uno propio, se pierde la cache comun."""
+        import inspect
+        import generator
+        for f in (coach.think, planner.replan, generator.work):
+            self.assertIn("fixed()", inspect.getsource(f))
+        self.assertLess(len(coach.fixed()), 20500)
+        self.assertNotIn("http", generator.know())
+
+    def test_low_effort_only_for_plain_questions(self):
+        for m in ("¿Cómo me ves hoy?", "¿Por qué toca umbral el martes?"):
+            self.assertTrue(coach.ASKING.match(m), m)
+        for m in ("Hoy no puedo, ¿qué hago?", "cambia el jueves", "Estoy malo. ¿Corro?", "¿Me quitas el martes?"):
+            self.assertFalse(coach.ASKING.match(m), m)
+
+    def test_far_plan_goes_first_time(self):
+        for m in ("los lunes tengo clase", "cada jueves salgo con el club"):
+            self.assertTrue(coach.LONG.search(m), m)
+        self.assertFalse(coach.LONG.search("mañana no puedo correr"))
+
+    def test_same_data_same_summary(self):
+        import os
+        import tempfile
+        calls, old = [], (coach.SUMMARY_F, coach.ask, coach.athlete_mini)
+        try:
+            coach.SUMMARY_F = os.path.join(tempfile.mkdtemp(), "s.json")
+            coach.ask = lambda p, s, *a, **k: calls.append(p) or "texto"
+            coach.athlete_mini = lambda: "datos"
+            coach.keep_status({"estado": "del repaso"})
+            self.assertEqual((coach.summary(force=True)["text"], len(calls)), ("del repaso", 0))
+            coach.athlete_mini = lambda: "otros"
+            self.assertEqual((coach.summary(force=True)["text"], len(calls)), ("texto", 1))
+        finally:
+            coach.SUMMARY_F, coach.ask, coach.athlete_mini = old
 
 
 if __name__ == "__main__":

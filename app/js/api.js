@@ -11,7 +11,7 @@ export async function api(path, { method = 'GET', body, timeout = 25000 } = {}) 
       headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...(body && { 'Content-Type': 'application/json' }) },
       body: body && JSON.stringify(body),
     });
-  } catch (e) { throw new ApiError(e.name === 'TimeoutError' ? 'Ha tardado demasiado. Prueba otra vez.' : 'Sin conexión con Alexandria.', 'net'); }
+  } catch (e) { throw new ApiError(e.name === 'TimeoutError' ? 'Ha tardado demasiado. Prueba otra vez.' : 'Sin conexión con el servidor.', 'net'); }
   if (r.type === 'opaqueredirect' || r.status === 401) throw new ApiError('Tu sesión ha caducado.', 'auth');
   const j = await r.json().catch(() => null);
   if (!r.ok || !j) throw new ApiError(j?.error || 'Algo ha fallado en el servidor.', 'server');

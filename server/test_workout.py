@@ -28,6 +28,17 @@ class T(unittest.TestCase):
         self.assertNotIn("pace", r["steps"][1]["steps"][0])
         self.assertGreaterEqual(reino.difficulty("vo2max", r["min_target"], r["steps"]), 5)
 
+    def test_short_hills(self):
+        r = w.build("suave 7 +6c | Potente y suelto.")
+        self.assertEqual((r["kind"], r["title"], r["km_target"]), ("easy", "Suave 7 km + 6 cuestas cortas", 7))
+        hard = [s for s in reino.flat_steps(r["steps"], "easy") if s["hard"]]
+        self.assertEqual((len(hard), hard[0]["sec"], hard[0]["pace"]), (6, 10, None))
+        self.assertEqual(reino.tier(reino.difficulty("easy", r["min_target"], r["steps"]), "easy"), "")
+        st = reino.stars("easy", r["description"], 7, r["steps"], {"km": 7.1, "hr": 149, "hills": {}}, [])
+        self.assertTrue(all(x["ok"] for x in st))
+        with self.assertRaises(ValueError):
+            w.build("suave 9 +6c fin2@4:10-4:20")
+
     def test_simulated_race(self):
         r = w.build({"kind": "test", "sim": True, "km": 5})
         self.assertEqual((r["kind"], r["title"]), ("test", "Carrera simulada 5K a tope"))

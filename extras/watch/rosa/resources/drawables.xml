@@ -1,0 +1,9 @@
+<resources>
+  <drawables>
+    <bitmap id="LauncherIcon" filename="img/launcher.png"/>
+    <bitmap id="esfera" filename="img/esfera.png" packingFormat="png" dithering="none"/>
+  </drawables>
+  <strings>
+    <string id="AppName">Rosa</string>
+  </strings>
+</resources>

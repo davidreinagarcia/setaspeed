@@ -14,7 +14,7 @@ import { funView, bindFun, loadFun, strip, bindStrip } from './fun.js';
 import { ready, turn } from './turn.js';
 
 const RANGE = () => { const m = monday(iso(new Date())); return `plan?from=${add(m, -35)}&to=${add(m, 90)}`; };
-export const S = { tab: 'map', open: null, screen: null, week: null, plan: null, places: {}, metrics: null, stats: null, garmin: null, shoes: null, summary: null, year: null, home: null, fspan: null, wide: false, sec: 'form', draft: '' };
+export const S = { tab: 'map', open: null, screen: null, week: null, plan: null, places: {}, metrics: null, stats: null, garmin: null, pmc: null, pspan: 42, shoes: null, summary: null, home: null, fspan: null, wide: false, sec: 'now', dsec: 'sum', draft: '' };
 
 export const today = () => S.plan?.today || iso(new Date());
 export const sessions = () => S.plan?.sessions || [];
@@ -24,11 +24,11 @@ export const dayOf = d => { const l = sessions().filter(s => s.date === d), p = 
 const depth = () => S.open ? 3 : S.screen ? 2 : 1;
 /** Entrar desliza desde la derecha, volver desde la izquierda, cambiar de pestana solo aparece */
 const slide = dx => { if (!calm()) $('#view').animate([{ opacity: .35, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.8,.3,1)' }); };
-export const go = patch => { const d = depth(), w = S.week, tab = S.tab; history.replaceState({ ...history.state, y: scrollY }, ''); Object.assign(S, patch); history.pushState({ ...pick(), deep: true }, ''); render();
+export const go = patch => { const d = depth(), w = S.week, tab = S.tab; history.replaceState({ ...history.state, y: scrollY }, ''); Object.assign(S, patch); if (patch.open) S.dsec = patch.dsec || 'sum'; history.pushState({ ...pick(), deep: true }, ''); render();
   slide(tab !== S.tab ? 0 : d !== depth() ? (depth() > d ? 26 : -26) : w !== S.week ? (S.week > w ? 26 : -26) : 0); };
 /** Cambiar de mundo: el mapa de ahora sale por un lado mientras entra el otro, sin saltar arriba */
 export const world = async (dir, from = 0) => { const w = add(S.week, 7 * dir); if (turn.busy) return; await ready(w); turn(dir, from, () => { history.replaceState({ ...history.state, y: scrollY }, ''); S.week = w; history.pushState({ ...pick(), deep: true }, ''); render('week'); }); };
-const pick = () => ({ tab: S.tab, open: S.open, screen: S.screen, week: S.week, sec: S.sec });
+const pick = () => ({ tab: S.tab, open: S.open, screen: S.screen, week: S.week, sec: S.sec, dsec: S.dsec });
 addEventListener('popstate', e => { if ($('#sheet').open) $('#sheet').close(); if (e.state) { Object.assign(S, e.state); render(); if (/^comics?$/.test(S.screen || '')) loadComic(); if (S.tab === 'fun') loadFun(); if (S.tab !== 'coach') scrollTo(0, e.state.y || 0); } });
 history.scrollRestoration = 'manual';
 
@@ -79,7 +79,7 @@ export async function refresh() {
   if (busy) return; busy = true;
   try {
     await Promise.all([loadPlan(), loadOwl(), loadAsk()]); $('#notice').hidden = true; openLink(); render(true); victory(S, render);
-    const rest = [['metrics', 'metrics'], ['stats', 'reino/stats' + (S.year ? '?year=' + S.year : '')], ['shoes', 'reino/shoes'], ['summary', 'summary'], ['garmin', 'reino/garmin']];
+    const rest = [['metrics', 'metrics'], ['stats', 'reino/stats'], ['shoes', 'reino/shoes'], ['summary', 'summary'], ['garmin', 'reino/garmin'], ['pmc', 'reino/pmc']];
     const res = await Promise.allSettled(rest.map(async ([k, p]) => { S[k] = await api(p, { timeout: 60000 }); }));
     const bad = res.find(r => r.status === 'rejected'); if (bad) fail(bad.reason);
     if (S.tab !== 'coach' && !$('#sheet').open) render(true);
@@ -96,7 +96,7 @@ export function diff(a, b) {
 }
 
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) go({ tab: b.dataset.t, open: null, screen: null, ...(b.dataset.t === 'map' && { week: monday(today()) }) }); if (b?.dataset.t === 'fun') loadFun(); };
-for (const [k, p] of [['plan', RANGE()], ['places', 'reino/places'], ['metrics', 'metrics'], ['stats', 'reino/stats'], ['garmin', 'reino/garmin'], ['shoes', 'reino/shoes'], ['summary', 'summary'], ['fun', 'reino/fun'], ['owl', 'reino/draft']]) S[k] = cached(p) || S[k];
+for (const [k, p] of [['plan', RANGE()], ['places', 'reino/places'], ['metrics', 'metrics'], ['stats', 'reino/stats'], ['garmin', 'reino/garmin'], ['pmc', 'reino/pmc'], ['shoes', 'reino/shoes'], ['summary', 'summary'], ['fun', 'reino/fun'], ['owl', 'reino/draft']]) S[k] = cached(p) || S[k];
 // Enlace del widget: ?dia=2027-01-05 abre ese dia en cuanto hay plan
 let link = new URLSearchParams(location.search).get('dia'); if (!/^\d{4}-\d\d-\d\d$/.test(link || '') || isNaN(D(link))) link = null;
 const openLink = () => { const s = link && dayOf(link); if (s) { S.week = monday(link); S.open = String(s.id); link = null; history.replaceState(pick(), '', '/'); } };
